@@ -1,0 +1,9 @@
+{
+  "run": "run119",
+  "기준": "run99",
+  "본문": "max",
+  "변경": "위계 위치 수정(chunks_meta_v2) 후 nano·base 재채점",
+  "명령": "python -m eval.path_fix && python -m eval.v3_pathfix score && python -m eval.v3_pathfix eval --skip-kind 목차 --run run119",
+  "seed": 42,
+  "API": "사용 안 함"
+}

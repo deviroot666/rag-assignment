@@ -1,0 +1,6 @@
+# 약관(policy.pdf)에서 파생된 데이터와 로그는 올리지 않는다 (대회 규칙)
+data/chunks.json
+data/chunk_emb.npy
+data/logs/
+data/*.log
+__pycache__/

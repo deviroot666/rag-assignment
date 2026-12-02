@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>자체 채점 사이트</title>
+<style>
+body{font:14px/1.5 system-ui,"Malgun Gothic",sans-serif;margin:0;background:#f5f6f8;color:#222}
+header{background:#1f2937;color:#fff;padding:10px 20px;font-size:16px}
+main{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px}
+.card{background:#fff;border-radius:8px;padding:14px;box-shadow:0 1px 3px #0002;margin-bottom:14px}
+h3{margin:0 0 8px;font-size:14px}
+table{border-collapse:collapse;width:100%}th,td{padding:4px 8px;border-bottom:1px solid #eee;text-align:right}
+th:first-child,td:first-child{text-align:left}
+tr.sel{background:#e0ecff}tr.click{cursor:pointer}tr.click:hover{background:#f0f4ff}
+input,select,button{font:inherit;padding:4px 6px}button{cursor:pointer}
+.ok{color:#0a7d33;font-weight:600}.bad{color:#c62828;font-weight:600}.mut{color:#777}
+.q{border-left:4px solid #ccc;padding:6px 10px;margin:6px 0;background:#fafafa;white-space:pre-wrap}
+.q.hit{border-color:#0a7d33;background:#f0faf3}
+pre{white-space:pre-wrap;margin:0;font:inherit}
+.tag{display:inline-block;background:#eef;border-radius:4px;padding:0 6px;font-size:12px;margin-right:4px}
+#log{max-height:140px;overflow:auto;font:12px monospace;background:#111;color:#9f9;padding:6px;display:none}
+</style></head><body>
+<header>자체 채점 사이트 <a href="/live" style="color:#9cf;margin:0 12px;font-size:14px">실시간 현황 →</a> <span class="mut" style="font-size:12px">· 판정 규칙 = 대회와 동일 (eval/judge.py, 2-gram 70%)</span></header>
+<main>
+<div>
+  <div class="card"><h3>1. 결과 업로드해서 채점</h3>
+    <input id="upName" placeholder="run 이름 (예: run14)" style="width:100%;margin-bottom:6px">
+    <input id="upFile" type="file" accept=".json" style="width:100%;margin-bottom:6px">
+    <button onclick="upload()">채점</button>
+    <div class="mut" style="font-size:12px;margin-top:4px">submission 형식, id는 평가셋 qid(bu001, td01…)</div></div>
+  <div class="card"><h3>2. 검색기 직접 실행해서 채점</h3>
+    <select id="rtv" style="width:100%;margin-bottom:6px"></select>
+    <input id="rnName" placeholder="run 이름" style="width:100%;margin-bottom:6px">
+    <div id="setBox" style="margin-bottom:6px"></div>
+    <button onclick="runRetriever()">실행</button>
+    <div id="log"></div></div>
+  <div class="card"><h3>run 목록 <span class="mut">(클릭: 보기)</span></h3><table id="runs"></table></div>
+</div>
+<div>
+  <div class="card" id="head"><span class="mut">왼쪽에서 run을 선택해.</span></div>
+  <div class="card" id="cmpBox" style="display:none"></div>
+  <div class="card" id="listBox" style="display:none"></div>
+  <div class="card" id="qBox" style="display:none"></div>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const f=x=>x==null?'-':x.toFixed(4);
+const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let meta,cur=null,curSet=null,runs=[],prevSel=null;
+async function api(p,o){const r=await fetch(p,o);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+async function init(){
+  meta=await api('/api/meta');
+  $('#rtv').innerHTML=meta.retrievers.map(r=>`<option>${r}</option>`).join('');
+  $('#setBox').innerHTML=Object.entries(meta.sets).map(([k,n])=>
+    `<label style="margin-right:8px"><input type="checkbox" value="${k}" ${meta.default_sets.includes(k)?'checked':''}>${k}(${n})</label>`).join('');
+  loadRuns();
+}
+async function loadRuns(){
+  runs=await api('/api/runs');
+  $('#runs').innerHTML='<tr><th>run</th><th>바텀업</th><th>탑다운</th><th></th></tr>'+runs.slice().reverse().map(r=>
+    `<tr class="click ${cur==r.name?'sel':''}" onclick="openRun('${r.name}')"><td>${esc(r.name)}</td>
+     <td>${f(r.summary['바텀업']?.['MRR@5'])}</td><td>${f(r.summary['탑다운']?.['MRR@5'])}</td>
+     <td><a href="#" onclick="event.stopPropagation();del('${r.name}')">삭제</a></td></tr>`).join('');
+}
+async function del(n){if(confirm(n+' 삭제?')){await api('/api/run?name='+encodeURIComponent(n),{method:'DELETE'});if(cur==n){cur=null}loadRuns()}}
+async function upload(){
+  const file=$('#upFile').files[0];const name=$('#upName').value||file?.name.replace(/\.json$/,'');
+  if(!file)return alert('파일 선택');
+  try{const r=await api('/api/upload?name='+encodeURIComponent(name),{method:'POST',body:await file.text()});
+    await loadRuns();openRun(r.name)}catch(e){alert(e.message)}
+}
+async function runRetriever(){
+  const sets=[...document.querySelectorAll('#setBox input:checked')].map(x=>x.value);
+  try{await api('/api/run',{method:'POST',body:JSON.stringify({retriever:$('#rtv').value,name:$('#rnName').value,sets})});poll()}
+  catch(e){alert(e.message)}
+}
+async function poll(){
+  const j=await api('/api/job');const L=$('#log');L.style.display='block';L.textContent=j.state+' '+(j.name||'')+'\n'+j.log.join('\n');
+  if(j.state=='running')return setTimeout(poll,2000);
+  await loadRuns();if(j.state=='done')openRun(j.name)
+}
+async function openRun(name){
+  cur=name;const d=await api('/api/run?name='+encodeURIComponent(name));window.D=d;
+  loadRuns();
+  const sets=Object.keys(d.summary);
+  $('#head').innerHTML=`<h3>${esc(d.name)} <span class="mut">${esc(d.desc)} · ${d.created}</span></h3>
+  <table><tr><th>평가셋</th><th>n</th><th>MRR@5</th><th>Hit@1</th><th>Hit@5</th></tr>`+sets.map(s=>{const m=d.summary[s];
+  return `<tr class="click ${curSet==s?'sel':''}" onclick="showSet('${s}')"><td>${s}</td><td>${m.n}</td><td><b>${f(m['MRR@5'])}</b></td><td>${f(m['Hit@1'])}</td><td>${f(m['Hit@5'])}</td></tr>`}).join('')+'</table>'+
+  `<div style="margin-top:10px">직전 제출 run과 비교: <select id="prevSel">${runs.filter(r=>r.name!=name).map(r=>`<option ${r.name==prevSel?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
+   <button onclick="doCompare()">비교</button></div>`;
+  $('#cmpBox').style.display='none';$('#qBox').style.display='none';
+  showSet(sets.includes(curSet)?curSet:sets[0]);
+}
+function showSet(s){
+  curSet=s;const d=D.details[s];
+  const wrong=d.filter(x=>x.rank==null),low=d.filter(x=>x.rank>1);
+  const row=x=>`<tr class="click" onclick="showQ('${x.qid}')"><td>${x.qid}</td><td style="text-align:left">${esc(x.question)} ${x.special_clause?`<span class="tag">${esc(x.special_clause)}</span>`:''}</td><td>${x.rank??'<span class="bad">없음</span>'}</td><td>${x.gold_page}</td><td>${x.top5_pages.join(',')}</td></tr>`;
+  $('#listBox').style.display='block';
+  $('#listBox').innerHTML=`<h3>${s}: 틀린 질문 <span class="bad">${wrong.length}</span> · 1위 아님 ${low.length} <span class="mut">(클릭: 상세)</span></h3>
+  <table><tr><th>qid</th><th>질문</th><th>순위</th><th>정답 쪽</th><th>Top-5 쪽</th></tr>${wrong.map(row).join('')}${low.map(row).join('')}</table>`;
+  $('#qBox').style.display='none';
+}
+async function showQ(qid){
+  const r=await api(`/api/question?name=${encodeURIComponent(cur)}&set=${encodeURIComponent(curSet)}&qid=${qid}`);
+  const g=r.gold,d=r.detail;
+  $('#qBox').style.display='block';
+  $('#qBox').innerHTML=`<h3>${qid} · 순위 ${d.rank??'<span class="bad">없음</span>'}</h3>
+  <div><b>질문</b> ${esc(g.question)}</div>
+  <div class="q hit"><b>정답 (${g.page}쪽${g.special_clause?', 특약 '+esc(g.special_clause):''})</b>\n<pre>${esc(g.gold_text)}</pre></div>
+  <h3 style="margin-top:12px">검색 결과 Top-5 <span class="mut">(커버리지 = 정답 2-gram 포함률, 0.70 이상 정답)</span></h3>`+
+  r.retrieved.map((p,i)=>`<div class="q ${d.rank==i+1?'hit':''}"><b>${i+1}위</b> <span class="tag">${p.page??'쪽?'}쪽</span>
+  <span class="${d.top5_coverage[i]>=0.7?'ok':'mut'}">커버리지 ${d.top5_coverage[i]}</span>\n<pre>${esc(p.text.slice(0,500))}</pre></div>`).join('');
+  $('#qBox').scrollIntoView({behavior:'smooth'});
+}
+async function doCompare(){
+  prevSel=$('#prevSel').value;if(!prevSel)return;
+  const c=await api(`/api/compare?prev=${encodeURIComponent(prevSel)}&new=${encodeURIComponent(cur)}`);
+  let h=`<h3>${esc(prevSel)} → ${esc(cur)} : ${c.candidate?'<span class="ok">제출 후보</span>':'<span class="bad">제출 후보 아님</span>'} <span class="mut">(바텀업·탑다운 MRR@5 모두 +${c.margin} 이상)</span></h3>
+  <table><tr><th>평가셋</th><th>이전</th><th>이후</th><th>차이</th></tr>`+c.rows.map(r=>r.missing?`<tr><td>${r.set}</td><td colspan=3>결과 없음</td></tr>`:
+  `<tr><td>${r.set}</td><td>${f(r.prev['MRR@5'])}</td><td>${f(r.new['MRR@5'])}</td><td class="${r.delta>=c.margin?'ok':'bad'}">${r.delta>=0?'+':''}${r.delta.toFixed(4)}</td></tr>`).join('')+'</table>';
+  for(const [s,ch] of Object.entries(c.changes)){if(!ch.length)continue;
+    h+=`<h3 style="margin-top:10px">${s}: 순위가 바뀐 질문 ${ch.length}개</h3><table>`+ch.map(x=>`<tr><td>${x.qid}</td><td style="text-align:left">${esc(x.question)}</td><td>${x.prev??'없음'} → <b class="${(x.new??99)<(x.prev??99)?'ok':'bad'}">${x.new??'없음'}</b></td></tr>`).join('')+'</table>'}
+  $('#cmpBox').style.display='block';$('#cmpBox').innerHTML=h;
+}
+init();
+</script></body></html>

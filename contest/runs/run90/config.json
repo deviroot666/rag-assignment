@@ -1,0 +1,12 @@
+{
+  "run": "run90",
+  "기준": "run73",
+  "옵션": {
+    "judge": "g1",
+    "zone": null,
+    "g2_threshold": null
+  },
+  "명령": "python -m eval.v3_judge --judge g1 --run run90",
+  "seed": 42,
+  "API": "사용 안 함"
+}

@@ -1,0 +1,35 @@
+{
+  "run": "run02",
+  "설명": "run01 후보 Top-30을 bge-reranker-v2-m3로 재순위해 Top-5 (제출함, 리더보드 MRR@5 0.7681)",
+  "parser": "pymupdf4llm 2.1 (page_chunks=True, use_ocr=False), run01과 같음",
+  "chunking": {"splitter": "RecursiveCharacterTextSplitter", "chunk_size": 500, "chunk_overlap": 100},
+  "embedding": {
+    "model": "intfloat/multilingual-e5-small",
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "device": "CPU",
+    "note": "문서 'passage: ' / 질문 'query: ' 접두어, 정규화"
+  },
+  "vector_store": "Chroma (cosine)",
+  "reranker": {
+    "model": "BAAI/bge-reranker-v2-m3",
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+    "library": "sentence-transformers CrossEncoder",
+    "device": "CPU",
+    "max_length": 512,
+    "batch_size": 16,
+    "candidates": 30
+  },
+  "k": 5,
+  "seed": 42,
+  "seed_note": "random, numpy, torch 모두 42로 고정. 임베딩·코사인 검색·재순위는 결정적이며, 같은 결과가 나오는지는 run07의 N=30 결과와 run02를 비교해 확인한다.",
+  "python": "3.11.9",
+  "torch": "2.15.0+cpu",
+  "sentence_transformers": "6.3.0",
+  "requirements": "requirements.txt (pip freeze, 2026-11-30 현재 설치 상태와 동일함을 확인)",
+  "code": {
+    "retriever": "eval/rerank_retriever.py",
+    "submission": "eval/make_submission.py",
+    "command": "python eval/make_submission.py --run run02 --retriever eval.rerank_retriever:search_many"
+  },
+  "evidence_source": "policy.pdf만 사용. 250개 질문은 파이프라인 입력으로만 사용하고 질문별 규칙·사전·정답은 만들지 않음"
+}

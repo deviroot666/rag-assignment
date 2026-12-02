@@ -1,0 +1,67 @@
+{
+  "run": "run38",
+  "설명": "run37과 같고 확장 사고만 끔",
+  "후보": {
+    "출처": "runs/run35/rerank_cache.json (eval/gen_cands.py --n 100 --run run35)",
+    "임베딩": {
+      "model": "BAAI/bge-m3",
+      "입력": "청크 원문(접두어 없음), max_seq_length 512, 정규화 코사인",
+      "N": 100,
+      "특약 처리": "detect_fuzzy로 특약이 감지되면 그 특약 쪽 범위 청크를 먼저"
+    },
+    "재순위": {
+      "model": "nlpai-lab/KURE-Reranker-nano",
+      "입력": "[특약 > 관 > 조] 접두어 + 본문 앞 500자",
+      "max_length": 512,
+      "batch_size": 16,
+      "device": "cuda"
+    },
+    "Sonnet 입력 후보 수 K": 20,
+    "K 선택": "KURE 점수 순, 특약 이름 제한(rerank_filtered, detect_fuzzy) 후 상위 20"
+  },
+  "LLM 재순위": {
+    "model": "claude-sonnet-5-5",
+    "effort": "지정 안 함(API 기본값)",
+    "temperature": "지정 안 함(API 기본값)",
+    "프롬프트": "eval/sonnet_v2.py SYSTEM (sha1 앞 12자 f67283b16675), 출력 JSON {ranking 5개, quote}",
+    "votes": 1,
+    "후보 순서": "KURE 순서 그대로(섞지 않음)",
+    "호출 방식": "Message Batches API (세트별 1배치)",
+    "thinking": {
+      "type": "between_tools"
+    },
+    "max_tokens": 1500
+  },
+  "채점 변형": "llm = Sonnet 순위(5개 미만이면 KURE 순서로 채움). snap/vote는 참고 변형",
+  "평가셋": "자체 평가셋 5개 427문항(고유 질문 426)만 호출. 대회 질문 250개는 보내지 않음",
+  "chunking": "run01과 같음(RecursiveCharacterTextSplitter 500/100, eval/chunks_baseline.json 772개)",
+  "k": 5,
+  "seed": 42,
+  "python": ".venv-gpu",
+  "torch": "2.14.1+cu130",
+  "sentence_transformers": "6.3.0",
+  "anthropic": "2.15.0",
+  "git_commit(작업 시점 HEAD)": "01db835 (스크립트는 미커밋 상태)",
+  "날짜": "2026-12-01",
+  "모델 규칙": "rag/CLAUDE.md는 Haiku 5.5 전용. Sonnet은 사용자가 자체 평가셋 시험에 한해 승인. 대회 질문 적용은 '규칙 확인 완료' 전까지 금지",
+  "명령": "python -m eval.sonnet_v2 --src run35 --run run38 --k 20 --votes 1 --nothink --max-tokens 1500 --batch",
+  "응답 점검": {
+    "빈 응답(순위 없음, KURE 대체)": 0,
+    "순위 5개 미만": 0,
+    "빈 인용구": 0,
+    "max_tokens 종료": 0,
+    "stop_reason": "end_turn 426/426"
+  },
+  "토큰": {
+    "입력": 3802551,
+    "출력": 55086
+  },
+  "결과 MRR@5/Hit@1": {
+    "바텀업": "llm 0.9573/0.925, snap0.2 0.9854/0.975",
+    "탑다운": "0.9680/0.960",
+    "홀드아웃": "llm 0.9750/0.950, snap 0.9917/0.983",
+    "탑다운2": "0.9750/0.950",
+    "synth": "llm 0.8766/0.810, snap0.0 0.9028/0.860",
+    "가중 평균": "llm 0.9155, snap0.2 0.9379"
+  }
+}

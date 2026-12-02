@@ -1,0 +1,17 @@
+{
+  "run": "run01",
+  "parser": "pymupdf4llm 2.1 (page_chunks=True, use_ocr=False)",
+  "chunking": {
+    "splitter": "RecursiveCharacterTextSplitter",
+    "chunk_size": 500,
+    "chunk_overlap": 100
+  },
+  "embedding": "intfloat/multilingual-e5-small (CPU, normalize, 문서 'passage: ' / 질문 'query: ')",
+  "vector_store": "Chroma (cosine)",
+  "k": 5,
+  "seed": 42,
+  "seed_note": "baseline은 랜덤 요소가 없음(임베딩·코사인 검색 결정적). 자체 평가셋 추출·검색기에는 seed 42 고정",
+  "python": "3.11.9",
+  "requirements": "requirements.txt (pip freeze)",
+  "source": "rag_baseline.zip 원본 baseline.py 무수정 실행"
+}

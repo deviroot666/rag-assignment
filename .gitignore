@@ -1,0 +1,24 @@
+
+# 약관(policy.pdf) 원문 또는 원문 전체가 담긴 파생 산출물 — 코드로 재생성
+lecture/data/policy.pdf
+lecture/data/parser_raw_cache.json
+lecture/output/
+lecture/evalgen/rag_md/
+lecture/evalgen/pages.json
+lecture/evalgen/*chunks.jsonl
+lecture/evalgen/eval_v2_results*.json
+lecture/evalgen/dash_questions.json
+lecture/meta/md/
+lecture/meta/chunks.jsonl
+lecture/vector/eval_results_*.json
+lecture/vector/answer_results.json
+lecture/vector/*.html
+contest/eval/chunks_meta.json
+
+# 챗봇 로그, 환경
+itbot/data/logs/
+*.log
+.env
+venv/
+.venv/
+__pycache__/

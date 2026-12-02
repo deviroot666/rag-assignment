@@ -1,0 +1,164 @@
+"""한 턴 8단계 파이프라인: 입력 → 재작성 → 의도 분류 → 검색(Function calling) → 근거 판정 → 답변+구조화 출력 → 검증 → 상태 갱신.
+
+모든 호출은 Haiku 5.5. 단계별 지연·토큰은 trace에 남긴다.
+"""
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import llm
+import prompts as P
+import tools
+
+MAX_MEMORY_TURNS = 99 if P.CONTEXT_FULL else 3   # 최근 N턴만 모델에 보낸다 (원본 이력은 서버에만). CONTEXT=full 실험에서는 전체
+MAX_TOOL_CALLS = 4     # 한 턴 도구 호출 상한
+MAX_EVIDENCE = 8       # 판정·답변에 보내는 근거 조각 상한
+
+REFUSE_OUT_OF_SCOPE = "이 약관(치아보험 판매약관)으로 답할 수 없는 질문입니다. 약관 밖 내용은 안내하지 않습니다."
+WITHHOLD_NO_EVIDENCE = "약관에서 이 질문과 관련된 근거를 찾지 못해 답변을 보류합니다. 질문을 더 구체적으로(치료 종류, 특약 이름 등) 알려 주시면 다시 찾아보겠습니다."
+
+
+def new_session_state():
+    return {"product": "", "rider": "", "incident": "", "incident_date": "", "topic": ""}
+
+
+def _norm(s):
+    """표·마크다운 기호를 빼고 공백을 없애 인용문 일치를 본다."""
+    return re.sub(r"\s+|\||<br>|[*#]", "", s)
+
+
+def rewrite(question, state, memory, trace):
+    out = llm.call_json("02 질의 재작성", P.REWRITE_SYSTEM, P.build_rewrite_user(question, state, memory),
+                        P.REWRITE_SCHEMA, trace, max_tokens=600)
+    return out["standalone_question"].strip() or question
+
+
+def classify(standalone, trace):
+    return llm.call_json("03 의도 분류", P.INTENT_SYSTEM, P.build_intent_user(standalone), P.INTENT_SCHEMA, trace, max_tokens=600)
+
+
+def search_with_tools(standalone, state, customer_id, trace):
+    contract = tools.CONTRACTS.get(customer_id)
+    """LLM이 도구를 고르고 앱이 실행한다. 검색이 한 번도 안 나오면 기본 검색으로 보완한다."""
+    evidence, calls = {}, []
+    messages = [{"role": "user", "content": P.build_search_user(standalone, state, contract)}]
+    for _ in range(MAX_TOOL_CALLS + 1):
+        t = time.time()
+        r = llm.client().messages.create(model=llm.MODEL, max_tokens=500, system=llm.system_blocks(P.SEARCH_SYSTEM),
+                                         thinking={"type": "disabled"}, tools=P.TOOLS, messages=messages)
+        trace.append({"stage": "04 약관 검색(도구 선택)", "sec": round(time.time() - t, 2), **llm.usage_dict(r.usage)})
+        uses = [b for b in r.content if b.type == "tool_use"]
+        if not uses or len(calls) >= MAX_TOOL_CALLS:
+            break
+        messages.append({"role": "assistant", "content": r.content})
+        results = []
+        for b in uses:
+            if len(calls) >= MAX_TOOL_CALLS:
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": "도구 호출 상한에 도달했습니다."})
+                continue
+            t2 = time.time()
+            res = tools.run_tool(b.name, b.input, customer_id, evidence)
+            calls.append({"tool": b.name, "args": b.input, "sec": round(time.time() - t2, 2)})
+            results.append({"type": "tool_result", "tool_use_id": b.id, "content": res})
+        messages.append({"role": "user", "content": results})
+    if not any(c["tool"] == "search_policy" for c in calls):
+        tools.run_tool("search_policy", {"query": standalone, "k": 5}, customer_id, evidence)
+        calls.append({"tool": "search_policy", "args": {"query": standalone, "k": 5}, "fallback": True})
+    ranked = sorted(evidence.values(), key=lambda e: -(e.get("score") if e.get("score") is not None else -1))
+    return ranked[:MAX_EVIDENCE], calls
+
+
+def judge(standalone, evidence, trace):
+    if not evidence:
+        return {"score": 0, "reason": "검색 결과 없음", "missing_info": []}
+    return llm.call_json("05 근거 판정", P.JUDGE_SYSTEM, P.build_judge_user(standalone, evidence), P.JUDGE_SCHEMA, trace, max_tokens=900)
+
+
+def _quote_match(quote, text):
+    """인용문이 원문에 있는지: 공백·표 기호를 뺀 완전 포함이거나, 글자 2-gram의 85% 이상이 원문에 있으면 일치로 본다."""
+    q, t = _norm(quote), _norm(text)
+    if not q:
+        return False
+    if q in t:
+        return True
+    grams = {q[i:i + 2] for i in range(len(q) - 1)}
+    return bool(grams) and sum(g in t for g in grams) / len(grams) >= 0.85
+
+
+def validate_citations(raw, evidence):
+    """LLM이 적은 인용을 근거 목록과 대조해 쪽·조항은 코드가 채우고, 인용문이 원문에 있는지 확인한다."""
+    by_id = {e["id"]: e for e in evidence}
+    out = []
+    for c in raw:
+        e = by_id.get(c["chunk_id"])
+        if not e:
+            continue
+        out.append({"id": e["id"], "page": e["page"], "clause": e["clause"], "quote": c["quote"],
+                    "verified": _quote_match(c["quote"], e["text"]), "text": e["text"]})
+    return out
+
+
+def run_turn(session, question, customer_id, emit=None, on_token=None):
+    """emit(text)가 있으면 단계가 끝날 때마다 진행 상황을, on_token(글자)가 있으면 답변이 생성되는 대로 글자를 알린다(웹 화면 표시용)."""
+    emit = emit or (lambda text: None)
+    t0 = time.time()
+    trace, first = [], {}
+    state, memory = session["state"], session["memory"][-MAX_MEMORY_TURNS:]
+
+    emit("질문을 검색용으로 다시 쓰는 중")
+    standalone = rewrite(question, state, memory, trace)
+    emit(f"재작성: {standalone}")
+    with ThreadPoolExecutor(2) as ex:  # 의도 분류와 검색은 서로 의존하지 않아 병렬로 돌린다
+        f_intent = ex.submit(classify, standalone, trace)
+        f_search = ex.submit(search_with_tools, standalone, state, customer_id, trace)
+        intent = f_intent.result()
+        search_out = f_search.result()
+    emit(f"의도: {intent['intent']} · 약관 검색 완료")
+    result = {"question": question, "standalone": standalone, "intent": intent["intent"],
+              "citations": [], "evidence": [], "follow_up": "", "judge": None, "tool_calls": []}
+
+    if intent["intent"] == "약관외":
+        result.update(status="refused", answer=REFUSE_OUT_OF_SCOPE)
+    else:
+        evidence, calls = search_out
+        result["tool_calls"], result["evidence"] = calls, evidence
+        j = judge(standalone, evidence, trace)
+        if j["score"] == 0 and question.strip() != standalone:
+            # 근거 0점이면 재작성이 질문을 바꿨을 수 있으니 원 질문으로 한 번 더 검색해 근거를 보강하고 다시 판정한다
+            emit("근거가 없어 원 질문으로 재검색")
+            more = {e["id"]: e for e in evidence}
+            tools.run_tool("search_policy", {"query": question, "k": 5}, customer_id, more)
+            calls.append({"tool": "search_policy", "args": {"query": question, "k": 5}, "retry": True})
+            evidence = sorted(more.values(), key=lambda e: -(e.get("score") if e.get("score") is not None else -1))[:MAX_EVIDENCE]
+            result["evidence"] = evidence
+            j = judge(standalone, evidence, trace)
+        result["judge"] = j
+        emit(f"근거 판정: {j['score']}점")
+        if j["score"] == 0:
+            if j["missing_info"]:
+                result.update(status="clarify", answer="", follow_up="확인이 필요합니다: " + ", ".join(j["missing_info"]))
+            else:
+                result.update(status="withheld", answer=WITHHOLD_NO_EVIDENCE)
+        else:
+            user_msg = P.build_answer_user(question, standalone, intent["intent"], state, memory, evidence, j, tools.CONTRACTS.get(customer_id))
+            if on_token:  # 스트리밍: JSON의 answer 값이 생기는 대로 글자를 내보낸다
+                def tok(text):
+                    first.setdefault("t", round(time.time() - t0, 2))
+                    on_token(text)
+                out = llm.call_json_stream("06·07 답변+구조화 출력", P.ANSWER_SYSTEM, user_msg, P.ANSWER_SCHEMA, trace, tok, max_tokens=2500)
+            else:
+                out = llm.call_json("06·07 답변+구조화 출력", P.ANSWER_SYSTEM, user_msg, P.ANSWER_SCHEMA, trace, max_tokens=2500)
+            cites = validate_citations(out["citations"], evidence)
+            status = out["answer_status"]
+            if status in ("answered", "partial") and not cites:  # 인용 없는 답변은 내보내지 않는다
+                status, out["answer"] = "withheld", WITHHOLD_NO_EVIDENCE
+            result.update(status=status, answer=out["answer"], follow_up=out["follow_up_question"],
+                          citations=cites, condition_checks=out["condition_checks"])
+            for k, v in out["state_update"].items():
+                if v and k in state:
+                    state[k] = v
+
+    shown = result["answer"] or result["follow_up"]
+    session["memory"].append({"q": question, "a": shown})
+    result.update(state=dict(state), trace=trace, latency=round(time.time() - t0, 2), first_token_s=first.get("t"))
+    return result

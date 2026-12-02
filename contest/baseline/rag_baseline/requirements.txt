@@ -1,0 +1,13 @@
+# Tested with Python 3.11.0 (venv C:\rag\.venv), CPU only
+# CPU-only torch wheels (remove this line to use the default/GPU index)
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+pymupdf4llm==2.1
+pymupdf==2.1
+langchain-text-splitters==1.1.3
+langchain-core==1.8.2
+chromadb==1.5.9
+sentence-transformers==6.3.0
+transformers==5.23.0
+torch==2.15.0
+numpy==2.4.6

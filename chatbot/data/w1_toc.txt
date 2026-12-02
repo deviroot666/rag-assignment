@@ -1,0 +1,82 @@
+81
+1 1주차 LLM, AI 서비스 LLM 기본, Function calling, Context Engineering, AI 서비스 개발, 평가 
+2 1주차 LLM API, AI 서비스 1주차 강의 목차 
+3 LLM 모델 기본 언어 모델과 텍스트 I/O, 생성과 Attention, 토큰화 
+4 01 LLM 모델 기본 Language model 
+5 01 LLM 모델 기본 LLM(Large Language Model) 추론 과정 
+6 01 LLM 모델 기본 Tokenizer의 동작 token은 언어 모델이 텍스트를 읽고 쓰는 최소 단위다. □는 공백 표시입니다. 
+7 01 LLM 모델 기본 토큰 중요한 이유 돈 | 비용 ↑ 동일 단가에서 토큰 사용량이 늘면 비용 도 증가한다. 속도 | 대기 시간 ↑ 특히 출력이 길어질
+8 01 LLM 모델 기본 언어별 토큰 수 차이 입력 문장 글자 cl100k o200k 안녕하세요! 6 6 3 Hello! 6 2 2 회의 내용을 요약해 주
+9 01 LLM 모델 기본 추론 단계 구분 
+10 Self-attention 과정 01 LLM 모델 기본 
+11 01 LLM 모델 기본 Self-attention 의미 Q·K 점수를 Softmax로 정규화해 각 V의 비중을 구하고, 가중합으로 문맥을 표현한다. 
+12 01 LLM 모델 기본 Decoding 과정 Autoregressive generation 
+13 01 LLM 모델 기본 LLM 모델 사용 방법 API 사용 제공사가 모델과 인프라를 운영  앱은 API 호출 · 사용량에 따라 과금 LLM 모델 직접 구
+14 01 LLM 모델 기본 Claude API 주요 파라미터 파라미터 용도·확인할 점 model 사용할 모델 ID 선택 messages role·conten
+15 01 LLM 모델 기본 System Prompt와 User Prompt 
+16 01 LLM 모델 기본 Claude API 주요 모델 가격 모델·Prompt 길이 입력 출력 Cache 쓰기 TTL  5분 Cache 읽기 Claude 
+17 01 LLM 모델 기본 · 실습 LLM API 호출 실습 파이썬 개발 환경 세팅 클로드 API 무료 크레딧 받기 클로드 LLM API 요청 소스코드 구현
+18 Prompt Engineering Prompt Engineering Skills & Output format 
+19 02 Prompt Engineering Prompt Engineering이란? LLM이 일을 더 잘 하도록 프롬프트를 구체적으로 이해하기 쉽게 잘 작성하
+20 Prompt Engineering이 중요한 이유 LLM을 컨트롤하는 방법은 Prompt가 유일하기 때문 동일한 문제라도 Prompt를 어떻게 작성하느냐에
+21 02 Prompt Engineering Markdown 프롬프트 템플릿 # Task 수강 문의를 분류하고 필요한 정보를 추출한다. # Context 사용
+22 02 Prompt Engineering Prompt Engineering 기법과 적용 조건 기법 주로 해결할 문제 확인할 결과 명확한 Task·Const
+23 02 Prompt Engineering Few-shot 예시로 판정 경계 전달 Task: category를 schedule 또는 preparation으로
+24 02 Prompt Engineering Zero-shot과 Few-shot의 비교 접근 프롬프트 구성 비교할 항목 Zero-shot Task·제약·출력 
+25 02 Prompt Engineering Decomposition: 복잡한 작업을 작게 나누기 
+26 02 Prompt Engineering Prompt Chaining: 호출 결과를 다음 요청에 전달 
+27 02 Prompt Engineering CoT Prompting: 바로 답하기와 단계별 풀이 비교 
+28 02 Prompt Engineering Rubric: 점수 범위 지정과 채점 기준 제시 비교 
+29 02 Prompt Engineering 정보 부족을 다루는 프롬프트 추측을 유도하는 요청 사용자가 묻는 내용을 빠짐없이 모두 답변한다. 근거를 제한한 요
+30 02 Prompt Engineering 응답 구조화 하기 
+31 02 Prompt Engineering Prompt JSON과 Structured Outputs 프롬프트로 JSON 요청 모델에게 출력 형태를 설명한다.
+32 02 Prompt Engineering 문의 분류를 구조화한 JSON 응답 예시 {    "category": "schedule",    "course_
+33 02 Prompt Engineering Claude API에 JSON Schema를 전달하는 위치 response = client.messages.cre
+34 02 Prompt Engineering 실습 IT 요청을 분류·추출·스코어링으로 구조화하기 분류 incident / access / howto / oth
+35 03 Function calling Function calling Function Implementation, Function calling 
+36 03 Function Calling Function Calling이란? 
+37 03 Function calling Claude가 함수를 요청하고 앱이 결과를 돌려주는 흐름 
+38 03 Function calling 서비스 LLM에 보낼 도구 정의와 조회 결과 
+39 03 Function calling · 실습 자산 상태와 알려진 장애를 조회하는 도구 연결 자산 ID를 활용해 기존 자산의 알려진 장애를 조회하여 사용자
+40 04 AI 서비스 개발과 Context Engineering AI 서비스 개발과 Context Engineering 
+41 04 AI 서비스 개발과 Context Engineering LLM에 메시지 전송하면 생기는 일 
+42 04 AI 서비스 개발과 Context Engineering 대화를 기억하는 듯한 응답은 현재 Context에서 나온다 
+43 04 AI 서비스 개발과 Context Engineering Context Engineering은 모델이 볼 정보를 설계하는 일이다 
+44 04 AI 서비스 개발과 Context Engineering Context는 필요한 근거를 남기고 불필요한 토큰을 줄인다 품질 무관한 정보와 중복을 줄여
+45 04 AI 서비스 개발과 Context Engineering 같은 근거도 긴 입력의 중간에 놓이면 놓치기 쉽다 컨텍스트에 담은 정보를 모두 이해하고 지킬
+46 04 AI 서비스 개발과 Context Engineering 선별·배치·상태 기록으로 Context를 관리한다 필요할 때 조회 질문과 관련된 문서·필드만
+47 04 AI 서비스 개발과 Context Engineering Prefill과 Decode, KV cache의 역할 
+48 04 AI 서비스 개발과 Context Engineering Prefix cache는 앞에서부터 같은 token 구간을 재사용한다 
+49 04 AI 서비스 개발과 Context Engineering 공통 지시와 예시는 앞에, 요청마다 바뀌는 내용은 뒤에 고정 prefix 공통 규칙·예시는 
+50 04 AI 서비스 개발과 Context Engineering AI 서비스는 여러 LLM 태스크를 조합한다 
+51 04 AI 서비스 개발과 Context Engineering 웹과 모바일이 같은 AI 백엔드를 호출하는 구조 
+52 04 AI 서비스 개발과 Context Engineering 실습 IT 요청 웹 서비스 구현 함수 응답 결과와 캐싱을 활용할 수 있는 구조의 컨텍스트 엔
+53 05 LLM 태스크 평가 LLM 태스크의 품질, 응답시간, 비용 평가 
+54 05 LLM 태스크 평가 평가 데이터 만들기 
+55 05 LLM 태스크 평가 평가 지표 선택 
+56 05 LLM 태스크 평가 평가 도구 개발 
+57 05 LLM 태스크 평가 평가 결과 관리 실험(Run) 단위로 평가셋 전체의 메트릭과 개선사항을 한 줄씩 기록한다 · 분류 태스크의 가상 예시 (Eval
+58 05 LLM 태스크 평가 실습 Baseline 평가 진행  STEP 1 평가셋 고정 Eval v1 · 20건  입력과 정답  STEP 2 베이스라인 
+59 05 LLM 태스크 평가 실습 한 변수씩 바꾸고 품질·지연·비용을 다시 잰다 Context 선별 중복 입력을 줄이고 핵심 상태와 근거를  유지한다. 모델
+60 05 LLM 태스크 평가 실습 같은 입력으로 품질·응답시간·비용 평가하기 평가 데이터 소수 평가 데이터 준비  haiku로 생성하기. 비교 모델 선정 c
+61 05 LLM 태스크 평가 실습 한 변수씩 바꾸는 비교 실험 3개 실행하기 실험 변경 고정 1 모델 비교 사용 가능한 모델 A ↔ B 입력·프롬프트·도구·
+62 과제 이론 공부 및 실습 복습 필수 복습이 가장 중요하다 이론: 외우기보다 이해하기 1 세부 원리부터 하나씩 격파 2 원리끼리 연결하기 3 전체 그림
+63 과제 과제 네 가지 중 택 1 (여러개 진행해도 됨) 주제 구현 내용 게임 운영 신고를 분류·추출·스코어링해 검토 우선순위를 정하는 서비스 개발팀 업무 
+64 과제 게임 운영 과제 설명유저 신고를 정리해 운영자의 검토 순서를 정해주는 서비스 서비스 동작 순서 신고 접수 기능 구현 분류·추출·스코어링 태스크 구현
+65 과제 개발팀 업무 과제 설명버그 제보를 정리해 알려진 이슈와 연결해 주는 서비스 서비스 동작 순서 버그 제보 접수 분류·추출·스코어링 기존 이슈·수정 버
+66 과제 커머스 운영 과제 설명고객 문의와 리뷰를 정리해 상담 우선순위를 정해주는 서비스 서비스 동작 순서 문의·리뷰 접수 분류·추출·스코어링 주문 상태·상
+67 과제 행사 운영 과제 설명행사 제안서를 정리해 운영 조건 충족 여부를 확인해 주는 서비스 서비스 동작 순서 제안서 접수 분류·추출·스코어링 수용 인원·장
+68 과제 공통 필수 조건 강의에서 배운 기법을 최대한 모두 활용해 구현한다 LLM API 호출 System·User Prompt 분리 주요 파라미터 설정 
+69 부록 Claude 바이브코딩 가이드 보고 따라 하는 실전 정리 작업 팁 MCP CLAUDE.md 하네스·상태 파일 Hooks·Skills 
+70 부록 · Claude 바이브코딩 기본 작업 흐름  계획 Plan mode로  먼저 계획  맥락 제공 @파일, 에러,  스크린샷  작게 구현 한 번에
+71 부록 · Claude 바이브코딩 프롬프트는 구체적으로 이렇게 말하면 헤맨다 이렇게 말하면 잘 된다 로그인 기능 만들어줘 @src/auth 를 참고해 이메
+72 부록 · Claude 바이브코딩 세션 관리 필수 명령어 /clear 관련 없는 작업으로 넘어갈 때 대화를 초기화 한다. /compact 대화를 요약해 공
+73 부록 · Claude 바이브코딩 MCP란? Model Context Protocol: Claude에 외부 도구·데이터·API를 연결하는 개방형 표준  
+74 부록 · Claude 바이브코딩 주요 MCP 서버 GitHub 이슈·PR 조회와 작성 Playwright 브라우저 자동 조작, 화면 확인 Context7
+75 부록 · Claude 바이브코딩 CLAUDE.md: 위치와 적용 범위 사용자 ~/.claude/CLAUDE.md 내 모든 프로젝트 공통 습관 프로젝트 .
+76 부록 · Claude 바이브코딩 CLAUDE.md 작성 따라하기 작성 순서 /init 으로 초안 만들기 (기존 프로젝트에만) 200줄 이하로 유지하기 구
+77 부록 · Claude 바이브코딩 하네스: 상태 파일은 에이전트가 알아서 관리  직접 관리하면 매 세션 “STATE 읽어줘”, 끝날 때 “갱신해줘”  한
+78 부록 · Claude 바이브코딩 CLAUDE.md 관리 규칙, Claude에게 작성시키기 Claude Code에 이렇게 요청한다 (복사해서 쓰기) CLA
+79 부록 · Claude 바이브코딩 관리 파일의 관계와 워크플로우 CLAUDE.md 규칙 + 상태 관리 규칙 매 세션 항상 로드 SPEC.md 목표 · 
+80 부록 · Claude 바이브코딩 하네스 강화: Hooks · Skills · Subagents  Hooks 반드시 실행되는 자동 규칙 도구 실행 전후 
+81 부록 · Claude 바이브코딩 오늘부터 시작 체크리스트 1 claude 실행 후 /init CLAUDE.md 초안 만들기 2 CLAUDE.md 정리 2

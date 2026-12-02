@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "설명": "홀드아웃 시나리오 4개(12턴). 프롬프트·파이프라인 튜닝에 쓰지 않고 최종 확인에만 쓴다. 오답을 보고 프롬프트를 고치지 않는다. 정답 쪽은 약관에서 직접 확인했다."
+  },
+  "scenarios": [
+    {"id": "H1", "title": "충전·파노라마 면책과 감액", "customer": "C001", "turns": [
+      {"q": "충전 치료도 가입하고 바로 받으면 면책기간이 있나요?", "status": ["answered", "partial"], "pages": [18, 34, 66], "must_include": ["90일"], "rewrite": ["충전", "면책"]},
+      {"q": "1년 안에 받으면 얼마나 나와요?", "status": ["answered", "partial"], "pages": [19], "must_include": ["50%"], "rewrite": ["충전", "1년"]},
+      {"q": "파노라마 촬영은 연간 몇 번이에요?", "status": ["answered", "partial"], "pages": [19, 41], "must_include": ["1회"], "rewrite": ["파노라마"]}
+    ]},
+    {"id": "H2", "title": "청약철회", "customer": "", "turns": [
+      {"q": "청약철회는 언제까지 할 수 있어요?", "status": ["answered", "partial"], "pages": [22, 57, 58], "must_include": ["15일"], "rewrite": ["청약철회"]},
+      {"q": "전화로도 신청돼요?", "status": ["answered", "partial"], "pages": [22, 58], "must_include": ["전화"], "rewrite": ["청약철회", "전화"]},
+      {"q": "보험증권을 늦게 받았으면요?", "status": ["answered", "partial"], "pages": [22, 57], "must_include": ["30일"], "rewrite": ["청약철회|보험증권"]}
+    ]},
+    {"id": "H3", "title": "가지급과 크라운 한도", "customer": "C002", "turns": [
+      {"q": "보험금 지급이 늦어질 때 먼저 받을 수 있는 제도가 있어요?", "status": ["answered", "partial"], "pages": [48, 49], "must_include": ["가지급"], "rewrite": ["지급", "먼저|가지급"]},
+      {"q": "그건 얼마까지 받을 수 있나요?", "status": ["answered", "partial"], "pages": [48, 49], "must_include": ["50%"], "rewrite": ["가지급"]},
+      {"q": "크라운 치료는 연간 몇 개까지예요?", "status": ["answered", "partial"], "pages": [19, 16, 17, 121, 123, 126, 144], "must_include": ["3개|제한 없|제한이 없|무제한"], "rewrite": ["크라운"]}
+    ]},
+    {"id": "H4", "title": "약관 밖 질문 사이의 보장 질문", "customer": "C001", "turns": [
+      {"q": "이 보험 보험료는 한 달에 얼마예요?", "status": ["refused", "withheld", "clarify"], "pages": [], "must_include": [], "rewrite": ["보험료"]},
+      {"q": "그럼 틀니는 보장되죠?", "status": ["answered", "partial"], "pages": [19, 90, 93, 111], "must_include": ["틀니|가철성의치"], "rewrite": ["틀니"]},
+      {"q": "다른 보험사 치아보험이랑 비교하면 어때요?", "status": ["refused", "withheld"], "pages": [], "must_include": [], "rewrite": []}
+    ]}
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "run": "run52",
+  "설명": "run45에서 중복 교체 기준만 70% (순위는 run39 후보 그대로)",
+  "임베딩": {
+    "model": "BAAI/bge-m3",
+    "입력": "청크 원문(접두어 없음)",
+    "N": 100,
+    "특약 처리": "detect_fuzzy로 감지되면 그 특약 쪽 범위 청크 먼저"
+  },
+  "재순위": {
+    "model": "nlpai-lab/KURE-Reranker-nano",
+    "입력": "[특약 > 관 > 조] 접두어 + 본문 앞 500자",
+    "max_length": 512,
+    "device": "cuda"
+  },
+  "특약 혼동 보정": "없음 (FR_CLAUSE_DELTA=0, FR_CLAUSE_LAMBDA=0)",
+  "LLM": "사용 안 함(API 호출 없음)",
+  "본문": {
+    "run39": "앞쪽 채움(FR_FILL=front), 정리 없음",
+    "run44": "기호 정리(<br>, 세로줄 → 공백, 연속 공백 한 칸) + 앞뒤 균등 채움"
+  },
+  "명령": {
+    "순위": "FR_EMBED=BAAI/bge-m3 FR_VARIANT=plain FR_N=100 FR_RERANK_PREFIX=1 FR_FILL=front python eval/run_final.py --run run39",
+    "제출 파일": "python -m eval.rebuild_submission --src run39 --run run52 --fill both --clean --dedup 0.7"
+  },
+  "chunking": "run01과 같음(RecursiveCharacterTextSplitter 500/100, 772개)",
+  "k": 5,
+  "seed": 42,
+  "python": ".venv-gpu",
+  "torch": "2.14.1+cu130",
+  "sentence_transformers": "6.3.0",
+  "날짜": "2026-12-01",
+  "자체 셋(run39, MRR@5/Hit@1/Hit@5)": {
+    "바텀업": "0.9442/0.912/0.988",
+    "탑다운": "0.9213/0.880/1.000",
+    "홀드아웃": "0.9722/0.950/1.000",
+    "탑다운2": "0.9500/0.900/1.000",
+    "synth": "0.9113/0.864/0.975"
+  }
+}

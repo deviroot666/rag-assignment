@@ -1,0 +1,8 @@
+{
+  "run": "run134",
+  "기준": "run133",
+  "모델": "claude-haiku-5-5",
+  "변경": "run133에 Haiku 5.5 추가 재호출 2회(4·5회차)의 근거 추출을 더함(강사 고지 대상)",
+  "명령": "python -m eval.v3_quote2 ask --split contest --round 4 / --round 5 → python -m eval.v3_quote2 eval134 --run run134",
+  "호출 기록": "runs/quote/contest_r4.json, contest_r5.json"
+}

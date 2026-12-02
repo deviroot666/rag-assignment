@@ -1,0 +1,11 @@
+{
+  "run": "run94",
+  "기준": "run73",
+  "옵션": {
+    "signal": "base",
+    "slot": 4
+  },
+  "명령": "python -m eval.v3_slot --signal base --slot 4 --run run94",
+  "seed": 42,
+  "API": "사용 안 함"
+}

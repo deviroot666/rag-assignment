@@ -1,0 +1,13 @@
+{
+  "run": "run86",
+  "구성": "점수 run54 + 5칸 다양화(4위 KURE-base 1위)",
+  "옵션": {
+    "scores": "run54",
+    "zone": null,
+    "arr": null,
+    "slots": "base"
+  },
+  "명령": "python -m eval.build_v2 --scores run54 --slots base --run run86",
+  "seed": 42,
+  "API": "사용 안 함"
+}

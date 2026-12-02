@@ -1,0 +1,16 @@
+{
+  "_설명": "policy.pdf 쪽 범위별 구획. 쪽 번호는 PDF 쪽(1-base). 특약 경계는 특약 간지 쪽(예: 83쪽 '보철치료보장특약A10')과 다음 간지 직전 쪽으로 정함.",
+  "sections": [
+    {"name": "앞부분(고객안내·목차·가이드북·요약서)", "kind": "front", "start": 1, "end": 31},
+    {"name": "보통약관", "kind": "main", "start": 32, "end": 82},
+    {"name": "보철치료보장특약A10", "kind": "special", "start": 83, "end": 116},
+    {"name": "크라운치료보장특약A10", "kind": "special", "start": 117, "end": 148},
+    {"name": "특정임플란트치조골이식술치료보장특약A10", "kind": "special", "start": 149, "end": 184},
+    {"name": "보험금 대리청구 지정서비스특약Ⅱ", "kind": "special", "start": 185, "end": 192},
+    {"name": "신한단체취급보험료할인특약Ⅱ", "kind": "special", "start": 193, "end": 196},
+    {"name": "장애인전용보험전환특약", "kind": "special", "start": 197, "end": 204},
+    {"name": "특정신체부위·질병보장제한부 인수특약", "kind": "special", "start": 205, "end": 220},
+    {"name": "표준하체인수특약", "kind": "special", "start": 221, "end": 230},
+    {"name": "별첨", "kind": "appendix", "start": 231, "end": 294}
+  ]
+}

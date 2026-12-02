@@ -1,0 +1,50 @@
+{
+  "run": "run10",
+  "설명": "run02에서 후보 생성만 변경: 청크마다 위계(특약 > 관 > 조) 접두어를 임베딩 입력에만 붙여 Top-30 후보를 뽑고 bge-reranker로 재순위 후 특약 이름 제한(filter). 제출본은 filter 변형",
+  "parser": "pymupdf4llm 2.1 (page_chunks=True, use_ocr=False), run01과 같음",
+  "chunking": {
+    "splitter": "RecursiveCharacterTextSplitter",
+    "chunk_size": 500,
+    "chunk_overlap": 100,
+    "note": "제출 본문은 원문 그대로. 위계는 eval/chunks_meta.json에만 기록"
+  },
+  "embedding": {
+    "model": "intfloat/multilingual-e5-small",
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "device": "CPU",
+    "note": "문서 'passage: [특약 > 관 > 조]\\n본문' / 질문 'query: ' 접두어, 정규화, 넘파이 코사인(eval/path_index.py, EMBED_VARIANT=path)"
+  },
+  "reranker": {
+    "model": "BAAI/bge-reranker-v2-m3",
+    "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+    "library": "sentence-transformers CrossEncoder",
+    "device": "CPU",
+    "max_length": 512,
+    "batch_size": 16,
+    "candidates": 30
+  },
+  "k": 5,
+  "seed": 42,
+  "python": "3.14.10 (rag/contest/.venv)",
+  "torch": "2.15.0+cpu",
+  "sentence_transformers": "6.3.0",
+  "requirements": "requirements.txt",
+  "llm": "사용 안 함 (Claude API 호출 없음)",
+  "code": {
+    "retriever": "eval/path_index.py, eval/run10_retriever.py",
+    "scoring": "eval/rerank_path_sweep.py, eval/clause_filter.py",
+    "command": "EMBED_VARIANT=path python eval/rerank_path_sweep.py --run run10 --n 30"
+  },
+  "evidence_source": "policy.pdf만 사용. 특약 이름 감지는 policy.pdf 구획 이름에서 만든 별칭 규칙이며 질문별 규칙·사전·정답은 없음",
+  "submission": {
+    "variant": "filter",
+    "command": "RERANK_DEVICE=cuda python eval/make_submission.py --run run10 --retriever eval.run10_retriever:search_many",
+    "python": "rag/contest/.venv-gpu",
+    "torch": "2.14.1+cu130",
+    "sentence_transformers": "6.3.0",
+    "reranker_device": "cuda (RTX 3050), 임베딩 질의 인코딩은 CPU",
+    "reproduce_check": "같은 retriever로 자체 평가셋 재채점: 바텀업 0.8754/0.787/0.975, 탑다운 0.8933/0.840/0.960, 홀드아웃 0.8950/0.850/0.950 (run10 filter 기록과 동일)",
+    "output": "runs/run10/submission.json (git 제외), 형식 검사 통과 1210KB",
+    "created": "2026-12-01"
+  }
+}

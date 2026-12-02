@@ -1,0 +1,12 @@
+{
+  "run": "run92",
+  "기준": "run73",
+  "옵션": {
+    "judge": null,
+    "zone": "a",
+    "g2_threshold": null
+  },
+  "명령": "python -m eval.v3_judge --zone a --run run92",
+  "seed": 42,
+  "API": "사용 안 함"
+}

@@ -1,0 +1,8 @@
+{
+  "run": "run110",
+  "기준": "run106",
+  "변경": "순위는 run106, 5위 칸에 임베딩 1위 대신 다음 순위 후보",
+  "명령": "python -m eval.path_fix && python -m eval.v3_pathfix score && python -m eval.v3_pathfix eval --old --slot5 nano --run run110",
+  "seed": 42,
+  "API": "사용 안 함"
+}

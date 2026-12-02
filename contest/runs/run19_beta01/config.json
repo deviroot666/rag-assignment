@@ -1,0 +1,43 @@
+{
+  "run": "run19_beta01",
+  "설명": "run19 설정(bge-m3 후보 + KURE-Reranker-nano 재순위, 특약 줄임말 감지)에 1단계 순위 섞기(BETA=0.1)만 추가. 점수 = 재순위 점수 표준화 - 0.1 * log(1단계 순위)",
+  "parser": "pymupdf4llm 2.1 (page_chunks=True, use_ocr=False), run01과 같음",
+  "chunking": {
+    "splitter": "RecursiveCharacterTextSplitter",
+    "chunk_size": 500,
+    "chunk_overlap": 100,
+    "note": "제출 본문은 원문 그대로(eval/chunks_baseline.json 앞 500자)"
+  },
+  "embedding": {
+    "model": "BAAI/bge-m3",
+    "revision": "미확인(로컬 캐시에 5617a9f6..., 9a0624b8... 두 개)",
+    "device": "GPU (RTX 3050)",
+    "variant": "plain (위계 접두어 없음)",
+    "note": "정규화, 코사인. 특약 줄임말이 감지되면 그 특약 쪽 범위 청크를 앞세워 후보 선정"
+  },
+  "reranker": {
+    "model": "nlpai-lab/KURE-Reranker-nano",
+    "revision": "ad02a90a6bb00811bc9bfe9fdf2f0fdb7f89ad64",
+    "library": "sentence-transformers CrossEncoder",
+    "device": "GPU (RTX 3050)",
+    "max_length": 512,
+    "batch_size": 16,
+    "candidates": 50
+  },
+  "beta": 0.1,
+  "k": 5,
+  "seed": 42,
+  "python": "3.14.10 (rag/contest/.venv-gpu)",
+  "torch": "2.14.1+cu130",
+  "sentence_transformers": "6.3.0",
+  "requirements": "requirements.txt",
+  "llm": "사용 안 함 (Claude API 호출 없음)",
+  "code": {
+    "retriever": "eval/final_retriever.py",
+    "env": "FR_EMBED=BAAI/bge-m3 FR_VARIANT=plain FR_RERANKER=nlpai-lab/KURE-Reranker-nano FR_N=50 FR_BETA=0.1 FR_DEVICE=cuda",
+    "command": "python eval/make_submission.py --run run19_beta01 --retriever eval.final_retriever:search_many",
+    "analysis": "eval/ab_analysis.py (A/B 분류), eval/beta_sweep_offline.py (BETA 오프라인 채점, run19 캐시)"
+  },
+  "evidence_source": "policy.pdf만 사용. 특약 이름 감지는 policy.pdf 구획 이름에서 만든 별칭 규칙이며 질문별 규칙·사전·정답은 없음",
+  "offline_result": "run19 캐시 기준 BETA=0.1: 바텀업 0.9125 / 탑다운 0.9800 / 홀드아웃 0.9222 / 탑다운2 0.8875 / synth 0.8196 (BETA=0 대비 하락 없음)"
+}
