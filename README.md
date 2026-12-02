@@ -157,7 +157,7 @@ copy .env.example .env
 | 종류 | 이름 | 비고 |
 |---|---|---|
 | 임베딩 | intfloat/multilingual-e5-small | baseline, 챗봇 검색기 |
-| 재순위 | BAAI/bge-reranker-v2-m3, dragonkue/bge-reranker-v2-m3-ko, mmarco-mMiniLMv2, Qwen3-Reranker-0.6B·4B, gte-multilingual-reranker-base | 자체 평가에서 기각. bge-reranker-v2-m3는 챗봇 검색기에 사용 |
+| 재순위 | BAAI/bge-reranker-v2-m3, dragonkue/bge-reranker-v2-m3-ko, mmarco-mMiniLMv2, Qwen3-Reranker-0.6B·4B, gte-multilingual-reranker-base | bge-reranker-v2-m3는 초기 재순위 모델이었고 KURE로 교체. 나머지는 자체 평가에서 KURE보다 낮거나 기준 미달로 기각. bge-reranker-v2-m3는 챗봇 검색기에 사용 |
 | LLM | Claude Sonnet 5.5 | 재순위 실험(run34, run37). 자체 평가셋에만 호출, 미제출 |
 | LLM | Claude Opus 5.5 | 재순위 스크립트(`eval/opus_rerank.py`)만 있고 `runs.md`에 실행 결과 기록 없음 |
 | LLM | Claude Haiku 5.5 | 자체 평가셋(synth) 생성, 재순위·질의 재작성 실험 |
