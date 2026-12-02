@@ -54,6 +54,8 @@
   <h1>약관 상담 챗봇</h1>
   <label>고객 <select id="cust"></select></label>
   <button class="btn ghost" id="newBtn">새 대화</button>
+  <button class="btn ghost" id="sumBtn">상담 요약</button>
+  <button class="btn ghost" id="scrBtn">고객 안내 멘트</button>
   <div id="chips"></div>
 </header>
 <main>
@@ -161,6 +163,34 @@ $("#form").onsubmit = async ev => {
     }
   } catch (e) { prog.textContent = "오류: " + e; }
   $("#send").disabled = false; $("#msg").focus();
+};
+$("#scrBtn").onclick = async () => {
+  $("#scrBtn").disabled = true;
+  const prog = document.createElement("div"); prog.className = "progress"; prog.textContent = "안내 멘트를 만드는 중…"; $("#log").append(prog); scroll();
+  try {
+    const resp = await fetch("/api/script", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    if (!resp.ok) { prog.textContent = (await resp.json()).detail || "멘트 생성 실패"; $("#scrBtn").disabled = false; return; }
+    const r = await resp.json(); prog.remove();
+    const chk = r.check_with_customer.length ? "<h4>고객에게 확인할 것</h4><ul>" + r.check_with_customer.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "";
+    addBot(`<span class="badge">고객 안내 멘트 (${r.turn}번째 질문: ${esc(r.question)})</span><div class="answer">${esc(r.script)}</div>` + chk +
+      `<div class="cites">${r.pages.map(p => `<span class="cite">p.${p}</span>`).join(" ")}</div>`);
+  } catch (e) { prog.textContent = "오류: " + e; }
+  $("#scrBtn").disabled = false;
+};
+$("#sumBtn").onclick = async () => {
+  $("#sumBtn").disabled = true;
+  const prog = document.createElement("div"); prog.className = "progress"; prog.textContent = "상담 내용을 요약하는 중…"; $("#log").append(prog); scroll();
+  try {
+    const resp = await fetch("/api/summary", {method:"POST"});
+    if (!resp.ok) { prog.textContent = (await resp.json()).detail || "요약 실패"; $("#sumBtn").disabled = false; return; }
+    const r = await resp.json(); prog.remove();
+    const li = a => a.length ? "<ul>" + a.map(x => "<li>" + x + "</li>").join("") + "</ul>" : "<div class='empty'>없음</div>";
+    const items = r.items.map(it => esc(it.topic) + " — " + esc(it.conclusion) + " " +
+      it.citations.map(c => `<span class="cite">p.${c.page}${c.clause ? " " + esc(c.clause) : ""}</span>`).join(" "));
+    addBot(`<span class="badge">상담 요약 (${r.turns}턴)</span><div class="answer">${esc(r.overview)}</div>` +
+      `<h4>확인된 내용</h4>${li(items)}<h4>미확인·보류</h4>${li(r.pending.map(esc))}<h4>다음 할 일</h4>${li(r.next_actions.map(esc))}<div class="empty">상담 기록으로 저장됨: ${esc(r.saved || "")}</div>`);
+  } catch (e) { prog.textContent = "오류: " + e; }
+  $("#sumBtn").disabled = false;
 };
 $("#newBtn").onclick = start;
 $("#cust").onchange = start;

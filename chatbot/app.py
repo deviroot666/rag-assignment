@@ -17,6 +17,7 @@ BASE = Path(__file__).resolve().parent
 app = FastAPI(title="보험 상담사용 약관 챗봇")
 SESSIONS = {}  # sid -> {"customer_id", "state", "memory", "history", "lock"}
 LOG_DIR = BASE / "data" / "logs"
+SUMMARY_DIR = BASE / "data" / "summaries"
 
 
 @app.on_event("startup")
@@ -51,8 +52,11 @@ def customers():
 
 
 @app.post("/api/start")
-def start(body: StartIn):
-    """새 대화 시작(고객 선택, 상태·메모리 초기화)."""
+def start(body: StartIn, request: Request):
+    """새 대화 시작(고객 선택, 상태·메모리 초기화). 이전 상담이 있으면 요약을 뒤에서 저장한다."""
+    old = SESSIONS.pop(request.cookies.get("sid", ""), None)
+    if old:
+        threading.Thread(target=_summarize_on_end, args=(old,), daemon=True).start()
     if body.customer_id and body.customer_id not in tools.CONTRACTS:
         raise HTTPException(400, "없는 고객입니다.")
     sid = secrets.token_urlsafe(16)
@@ -91,6 +95,48 @@ def chat(body: ChatIn, request: Request):
             yield f"event: {item[0]}\ndata: {json.dumps(item[1], ensure_ascii=False)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.post("/api/summary")
+def summary(request: Request):
+    """지금까지의 상담을 요약한다(상담 기록·인수인계용)."""
+    session = get_session(request)
+    with session["lock"]:
+        out = pipeline.summarize(session["history"], session["customer_id"])
+        if out is not None:
+            out["saved"] = pipeline.save_summary(out, session["customer_id"], SUMMARY_DIR).name
+            session["summarized_turns"] = len(session["history"])
+    if out is None:
+        raise HTTPException(400, "요약할 상담 내용이 없습니다.")
+    return out
+
+
+def _summarize_on_end(old):
+    """상담 종료(새 대화 시작) 시, 아직 요약하지 않은 이전 상담이 있으면 요약해 저장한다(화면 대기 없이 뒤에서)."""
+    with old["lock"]:
+        if not old["history"] or old.get("summarized_turns") == len(old["history"]):
+            return
+        try:
+            out = pipeline.summarize(old["history"], old["customer_id"])
+            if out:
+                pipeline.save_summary(out, old["customer_id"], SUMMARY_DIR)
+        except Exception:
+            pass
+
+
+class ScriptIn(BaseModel):
+    turn: int | None = None
+
+
+@app.post("/api/script")
+def script(body: ScriptIn, request: Request):
+    """고객에게 읽어 줄 안내 멘트(기본: 가장 최근 답변 턴)."""
+    session = get_session(request)
+    with session["lock"]:
+        out = pipeline.customer_script(session["history"], session["customer_id"], body.turn)
+    if out is None:
+        raise HTTPException(400, "안내 멘트를 만들 답변이 없습니다.")
+    return out
 
 
 def _log(session, result):

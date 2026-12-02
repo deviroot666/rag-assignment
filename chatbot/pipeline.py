@@ -68,6 +68,12 @@ def search_with_tools(standalone, state, customer_id, trace):
     return ranked[:MAX_EVIDENCE], calls
 
 
+def requery(question, standalone, reason, trace):
+    out = llm.call_json("04b 재검색 질의 생성", P.REQUERY_SYSTEM, P.build_requery_user(question, standalone, reason),
+                        P.REQUERY_SCHEMA, trace, max_tokens=300)
+    return out["query"].strip()
+
+
 def judge(standalone, evidence, trace):
     if not evidence:
         return {"score": 0, "reason": "검색 결과 없음", "missing_info": []}
@@ -123,12 +129,15 @@ def run_turn(session, question, customer_id, emit=None, on_token=None):
         evidence, calls = search_out
         result["tool_calls"], result["evidence"] = calls, evidence
         j = judge(standalone, evidence, trace)
-        if j["score"] == 0 and question.strip() != standalone:
-            # 근거 0점이면 재작성이 질문을 바꿨을 수 있으니 원 질문으로 한 번 더 검색해 근거를 보강하고 다시 판정한다
-            emit("근거가 없어 원 질문으로 재검색")
+        if j["score"] == 0:
+            # 근거 0점이면 질의를 바꿔 다시 검색한다: Haiku가 약관 용어로 다른 질의를 만들고, 원 질문 검색도 함께 한다
+            emit("근거가 없어 질의를 바꿔 재검색")
+            alt = requery(question, standalone, j["reason"], trace)
             more = {e["id"]: e for e in evidence}
-            tools.run_tool("search_policy", {"query": question, "k": 5}, customer_id, more)
-            calls.append({"tool": "search_policy", "args": {"query": question, "k": 5}, "retry": True})
+            for q in dict.fromkeys([alt, question.strip()]):  # 중복 제거, 순서 유지
+                if q and q != standalone:
+                    tools.run_tool("search_policy", {"query": q, "k": 5}, customer_id, more)
+                    calls.append({"tool": "search_policy", "args": {"query": q, "k": 5}, "retry": True})
             evidence = sorted(more.values(), key=lambda e: -(e.get("score") if e.get("score") is not None else -1))[:MAX_EVIDENCE]
             result["evidence"] = evidence
             j = judge(standalone, evidence, trace)
@@ -162,3 +171,52 @@ def run_turn(session, question, customer_id, emit=None, on_token=None):
     session["memory"].append({"q": question, "a": shown})
     result.update(state=dict(state), trace=trace, latency=round(time.time() - t0, 2), first_token_s=first.get("t"))
     return result
+
+
+def summarize(history, customer_id):
+    """상담 이력을 요약한다. 쪽·조항 인용은 LLM이 쓰지 않고 해당 턴의 검증된 인용에서 코드가 붙인다."""
+    if not history:
+        return None
+    trace = []
+    out = llm.call_json("상담 이력 요약", P.SUMMARY_SYSTEM, P.build_summary_user(history, tools.CONTRACTS.get(customer_id)),
+                        P.SUMMARY_SCHEMA, trace, max_tokens=1500)
+    items = []
+    for it in out["items"]:
+        if not 1 <= it["turn"] <= len(history):
+            continue
+        cites = [{"page": c["page"], "clause": c["clause"]} for c in history[it["turn"] - 1]["citations"]]
+        seen, uniq = set(), []
+        for c in cites:
+            if (c["page"], c["clause"]) not in seen:
+                seen.add((c["page"], c["clause"]))
+                uniq.append(c)
+        items.append({**it, "citations": uniq})
+    return {**out, "items": items, "turns": len(history), "trace": trace}
+
+
+def customer_script(history, customer_id, turn=None):
+    """고객에게 읽어 줄 안내 멘트. turn(1부터)이 없으면 가장 최근 답변 턴을 쓴다. 쪽·조항은 해당 턴의 검증된 인용에서 코드가 붙인다."""
+    ok = [i for i, h in enumerate(history, 1) if h["status"] in ("answered", "partial")]
+    if turn is None:
+        turn = ok[-1] if ok else None
+    if turn not in ok:
+        return None
+    h, trace = history[turn - 1], []
+    out = llm.call_json("고객 안내 멘트", P.SCRIPT_SYSTEM, P.build_script_user(h, tools.CONTRACTS.get(customer_id)),
+                        P.SCRIPT_SCHEMA, trace, max_tokens=900)
+    pages = sorted({c["page"] for c in h["citations"]})
+    return {**out, "turn": turn, "question": h["question"], "status": h["status"], "pages": pages, "trace": trace}
+
+
+def save_summary(summary, customer_id, directory):
+    """요약을 data/summaries/에 JSON으로 저장한다(상담 기록 보관). 파일 경로를 돌려준다."""
+    import datetime
+    import json
+    directory.mkdir(parents=True, exist_ok=True)
+    name = f"{datetime.datetime.now():%Y%m%d-%H%M%S}_{customer_id or 'none'}.json"
+    path = directory / name
+    contract = tools.CONTRACTS.get(customer_id) or {}
+    body = {k: v for k, v in summary.items() if k != "trace"}
+    path.write_text(json.dumps({"saved_at": datetime.datetime.now().isoformat(timespec="seconds"), "customer_id": customer_id,
+                                "customer": contract.get("customer", ""), **body}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return path

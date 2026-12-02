@@ -4,3 +4,4 @@ data/chunk_emb.npy
 data/logs/
 data/*.log
 __pycache__/
+data/summaries/

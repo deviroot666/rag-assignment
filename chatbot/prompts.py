@@ -205,8 +205,12 @@ def fmt_contract(contract):
     import datetime
     if not contract:
         return "(고객 계약 정보 없음)"
-    return (f"오늘: {datetime.date.today()} / 고객: {contract['customer']} / 상품: {contract['product']} / 가입일: {contract['contract_date']} / "
-            f"가입 특약: {', '.join(contract['riders'])}")
+    today = datetime.date.today()
+    start = datetime.date.fromisoformat(contract["contract_date"])
+    months = (today.year - start.year) * 12 + today.month - start.month - (today.day < start.day)  # 만 개월수
+    elapsed = f"{months // 12}년 {months % 12}개월 ({'2년 미만' if months < 24 else '2년 이상'}, {'1년 미만' if months < 12 else '1년 이상'})"
+    return (f"오늘: {today} / 고객: {contract['customer']} / 상품: {contract['product']} / 가입일: {contract['contract_date']} / "
+            f"가입 후 경과(코드 계산): {elapsed} / 가입 특약: {', '.join(contract['riders'])}")
 
 
 def fmt_evidence(evidence):
@@ -286,3 +290,77 @@ if CONTEXT_FULL:
         if not memory:
             return "(첫 질문)"
         return chr(10).join(f"- 상담사: {m['q']}" + chr(10) + f"  챗봇: {m['a']}" for m in memory)
+
+
+# ───────── 상담 이력 요약 (선택 과제) ─────────
+SUMMARY_SYSTEM = COMMON + """
+# 역할
+지금까지의 상담 대화를 상담 기록용으로 요약한다. 상담사가 고객에게 다시 안내하거나 인수인계할 때 쓴다.
+
+# 규칙
+- 아래 '상담 기록'에 있는 내용만 쓴다. 기록에 없는 금액·기간·조건을 새로 만들지 않는다.
+- 쪽수는 직접 쓰지 않는다. 항목마다 turn 번호만 적으면 코드가 인용 쪽을 붙인다.
+- 답변이 보류(withheld)이거나 되묻기(clarify)였던 턴은 items에 넣지 말고 pending에 '무엇이 확인되지 않았는지'를 쓴다.
+- 약관 밖이라 거절된 턴(refused)은 items·pending에 넣지 않는다.
+- conclusion은 그 턴 답변의 결론만 한두 문장으로 쓴다. 조건·예외가 있으면 빠뜨리지 않는다.
+- next_actions는 기록에서 상담사가 고객에게 확인하거나 준비시켜야 하는 일만 쓴다(없으면 빈 배열).
+- overview는 고객이 무엇을 알고 싶어 했는지 한 문장으로 쓴다."""
+SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "overview": {"type": "string"},
+        "items": {"type": "array", "items": {"type": "object", "properties": {
+            "turn": {"type": "integer"}, "topic": {"type": "string"}, "conclusion": {"type": "string"}},
+            "required": ["turn", "topic", "conclusion"], "additionalProperties": False}},
+        "pending": {"type": "array", "items": {"type": "string"}},
+        "next_actions": {"type": "array", "items": {"type": "string"}}},
+    "required": ["overview", "items", "pending", "next_actions"], "additionalProperties": False}
+
+
+def build_summary_user(history, contract):
+    lines = []
+    for i, h in enumerate(history, 1):
+        pages = sorted({c["page"] for c in h["citations"]})
+        lines.append(f"[turn {i}] 상태={h['status']} / 쪽={pages or '없음'}" + chr(10) +
+                     f"상담사 질문: {h['question']}" + chr(10) + f"챗봇: {h['answer'] or h['follow_up']}")
+    return (f"# 고객 계약\n{fmt_contract(contract)}\n\n# 상담 기록\n" + (chr(10) * 2).join(lines) +
+            "\n\n# Output format\noverview, items(turn, topic, conclusion), pending, next_actions.")
+
+
+# ───────── 고객 안내 멘트 (선택 과제) ─────────
+SCRIPT_SYSTEM = COMMON + """
+# 역할
+상담사가 고객에게 전화나 대면으로 그대로 읽어 줄 수 있는 안내 멘트를 쓴다. 입력은 챗봇이 이미 약관 근거로 낸 답변이다.
+
+# 규칙
+- 답변에 있는 사실(금액·횟수·기간·조건·예외)만 쓴다. 새 사실을 만들거나 숫자를 바꾸지 않는다. 확정 못 한 부분은 확정한 것처럼 말하지 않는다.
+- 고객에게 말하는 정중한 존댓말(~입니다, ~드리겠습니다)로, 3~5문장, 소리 내어 읽기 쉬운 짧은 문장으로 쓴다. 조항 번호나 쪽수는 말하지 않는다.
+- 첫 문장은 결론이다. 이어서 조건·예외를 쉬운 말로 풀고, 마지막에 고객이 준비하거나 확인할 일이 있으면 한 문장으로 덧붙인다.
+- 답변이 partial이거나 확인이 필요한 항목이 있으면 멘트 안에 그 내용을 고객에게 되묻는 말로 포함한다.
+- 보험금을 반드시 받을 수 있다고 약속하는 표현(예: "꼭 나옵니다")은 쓰지 않는다. 최종 지급은 심사 결과에 따른다는 점은 필요할 때만 짧게 말한다."""
+SCRIPT_SCHEMA = {
+    "type": "object",
+    "properties": {"script": {"type": "string"}, "check_with_customer": {"type": "array", "items": {"type": "string"}}},
+    "required": ["script", "check_with_customer"], "additionalProperties": False}
+
+
+def build_script_user(h, contract):
+    return (f"# 고객 계약\n{fmt_contract(contract)}\n\n# 상담사 질문\n{h['question']}\n\n"
+            f"# 챗봇 답변 (상태: {h['status']})\n{h['answer'] or h['follow_up']}\n\n"
+            f"# Output format\nscript(고객에게 읽어 줄 멘트), check_with_customer(멘트에서 고객에게 확인할 항목, 없으면 빈 배열).")
+
+
+# ───────── 재검색 질의 생성 (근거 0점일 때 질의를 바꿔 다시 검색) ─────────
+REQUERY_SYSTEM = COMMON + """
+# Task
+검색한 근거가 질문에 답하기에 부족했다. 같은 질문을 약관 문서에서 더 잘 찾히도록 **다른 검색 질의**로 바꿔 쓴다.
+
+# 규칙
+- 이전 질의와 다른 표현을 쓴다: 약관 용어(예: 입원비 → 입원급여금·입원치료, 수술비 → 수술급여금), 동의어, 항목 이름 위주로 짧게 쓴다.
+- 질문에 없는 조건·금액·특약을 새로 만들지 않는다. 의미를 바꾸지 않는다.
+- 한 문장(60자 이내)으로 쓴다."""
+REQUERY_SCHEMA = {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": False}
+
+
+def build_requery_user(question, standalone, reason):
+    return (f"# 상담사 질문\n{question}\n\n# 이전 검색 질의\n{standalone}\n\n# 근거 부족 사유\n{reason}\n\n# Output format\nquery 한 문장.")
