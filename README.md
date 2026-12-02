@@ -7,84 +7,15 @@
 
 ## 바로 가기
 
-- 대회 결과와 점수 변화: [1. 주요 결과](#1-주요-결과)
-- 대회 재현 절차와 구성: [5. 대회 요약](#5-대회-요약)
+- 대회 재현 절차와 구성: [1. 대회 재현](#1-대회-재현)
+- 대회 결과와 점수 변화: [2. 대회 결과](#2-대회-결과)
+- 챗봇 실행: [3. 챗봇 실행](#3-챗봇-실행)
+- 폴더 구조: [4. 폴더 구조](#4-폴더-구조)
+- 실행 환경: [5. 실행 환경](#5-실행-환경)
 - 대회에서 쓴 모델·도구: [6. 사용한 모델·도구](#6-사용한-모델도구)
 - 대회 한계와 주의: [7. 한계와 주의](#7-한계와-주의)
-- 챗봇 실행: [4. 챗봇 실행](#4-챗봇-실행)
-- 실행 환경: [3. 실행 환경](#3-실행-환경)
-- 폴더 구조: [2. 폴더 구조](#2-폴더-구조)
 
-## 1. 주요 결과
-
-| 구분 | MRR@5 | Hit@1 | Hit@5 |
-|---|---|---|---|
-| 대회 baseline (벡터 검색 Top-5) | 0.5321 | 0.440 | 0.680 |
-| 원문 그대로 본문의 최고점 (run99) | 0.9571 | 0.932 | 0.992 |
-| **최종 제출 (run133)** | **0.9980** | **0.996** | **1.000** |
-
-최종 제출(run133)은 아래 조건에서 나온 점수입니다.
-
-- passage가 원문 그대로가 아닙니다. 공백과 ASCII 문장부호를 지운 가공 본문입니다.
-- 일부 칸은 서로 다른 구간을 이어 붙인 passage입니다.
-- Claude Haiku 5.5(유료 API)의 근거 문장 추출을 썼습니다.
-- 안전망 칸의 규칙과 위치는 리더보드 점수를 보고 채택했습니다.
-
-위 네 가지를 쓰지 않은 구성의 최고점은 run99의 0.9571입니다.
-
-챗봇 평가(정성 평가, 실행마다 1~2턴의 차이가 있음): 개발 시나리오 24턴 0.917, 홀드아웃 12턴 0.833. 기록은 [`chatbot/eval/results/history.csv`](chatbot/eval/results/history.csv)에 있습니다.
-
-## 2. 폴더 구조
-
-| 폴더·파일 | 무엇인가 | 시작 파일 | 자세한 문서 |
-|---|---|---|---|
-| `contest/` | 대회 실험 코드와 기록 | `contest/baseline.py`, `contest/eval/` | [`contest/runs.md`](contest/runs.md), [`contest/PRESENTATION_SUMMARY.md`](contest/PRESENTATION_SUMMARY.md) |
-| `contest/eval/` | 실험 스크립트(파일 하나가 실험 하나), 자체 평가셋 | `python -m eval.<이름>` | 각 파일 맨 위 설명 |
-| `contest/runs/` | run별 `config.json`(바꾼 내용과 재현 명령) | – | `contest/runs.md` |
-| `chatbot/` | 멀티턴 RAG 챗봇(FastAPI) | `chatbot/app.py` | [`chatbot/README.md`](chatbot/README.md) |
-| `requirements.txt` | 실습용 가상환경 패키지 목록 | – | – |
-| `contest/requirements.txt` | 대회 baseline용 패키지 목록(CPU) | – | [`contest/baseline/rag_baseline/README.md`](contest/baseline/rag_baseline/README.md) |
-
-저장소에 올리지 않은 것: 대회 질문과 제출 파일, 약관 PDF와 그 파생 데이터(청크, 임베딩, 파싱 결과), LLM 호출 기록, 점수 캐시, 내려받은 모델, 가상환경. 대회 규칙이 평가셋의 외부 공유를 금지하기 때문입니다.
-
-## 3. 실행 환경
-
-- Windows 11, Python 3.14.10에서 작업했습니다. 다른 버전에서는 돌려 보지 않았습니다.
-- 가상환경 만들기와 설치:
-
-```
-python -m venv venv
-venv\Scripts\activate.bat
-pip install -r requirements.txt
-copy .env.example .env
-```
-
-- API 키는 `.env` 파일의 `CLAUDE_API_KEY`에 넣습니다. `.env`는 저장소에 올리지 않습니다.
-- GPU가 필요한 작업: 대회의 재순위(KURE-Reranker-nano, KURE-Reranker-base). RTX 3050 6GB에서 작업했습니다. 대회용 GPU 가상환경(`contest/.venv-gpu`)은 패키지 목록 파일을 따로 두지 않았고, 핵심 버전은 6절 표에 적었습니다.
-- GPU가 필요 없는 작업: 대회 baseline, 본문 구성 단계, 챗봇(GPU가 있으면 재순위를 GPU로 실행).
-
-## 4. 챗봇 실행
-
-자세한 내용은 [`chatbot/README.md`](chatbot/README.md)에 있습니다.
-
-```
-cd chatbot
-python -m uvicorn app:app --port 8100
-```
-
-브라우저에서 http://localhost:8100 을 열고, 데모 고객을 고른 뒤 질문합니다. 약관 청크 파일(`chatbot/data/chunks.json`)은 약관 파생 데이터라 저장소에 없습니다. 대회 baseline으로 청크를 먼저 만들어야 합니다.
-
-코드로 확인한 구현 내용은 다음과 같습니다.
-
-- **멀티턴**: 세션마다 대화 상태(상품, 특약, 사고, 일자, 주제)와 대화 이력을 서버에 둡니다. 모델에는 최근 3턴을 보냅니다(`pipeline.py`).
-- **질의 재작성**: 후속 질문을 앞선 대화로 채워 검색용 독립 질문으로 바꿉니다(`pipeline.rewrite`).
-- **한 턴 8단계**: 입력 → 재작성 → 의도 분류 → 검색(Function calling) → 근거 판정 → 답변 → 구조화 출력 → 화면.
-- **인용 검증**: 답변의 인용문이 근거 원문에 실제로 있는지 코드로 확인합니다.
-- **평가 시나리오**: 개발용 8개와 홀드아웃 4개, 모두 3턴짜리입니다.
-
-챗봇의 검색기는 대회 초기 구성(run02 방식: e5-small 벡터 Top-30 → bge-reranker-v2-m3 재순위)입니다. 대회 최종 구성(run133)의 본문 가공, 이어 붙인 칸, Haiku 근거 추출, 리더보드로 확인한 규칙은 챗봇에 들어 있지 않습니다. 챗봇은 `contest/` 코드를 import하지 않습니다.
-
-## 5. 대회 요약
+## 1. 대회 재현
 
 ### 최종 구성
 
@@ -137,6 +68,75 @@ run별 전체 기록(실패한 실험 포함)은 [`contest/runs.md`](contest/run
 - 처음부터 끝까지 다시 돌려 검증한 적은 없습니다. 확인한 것은 마지막 단계입니다. run132와 run133을 만들 때 "코드로 다시 만든 직전 구성이 직전 제출 파일과 250문항 모두 같다"는 검사를 통과했습니다.
 - 마지막 단계 스크립트는 자체 평가셋(synth) 평가를 함께 돌리므로 synth 쪽 점수 파일도 필요합니다.
 - 위계 접두어 파일(`eval/chunks_meta.json`)을 다시 만드는 명령은 `eval/pages_text.json`을 읽는데, 이 파일은 지금 남아 있지 않습니다. `eval/dump_pages.py`로 먼저 만들어야 합니다(이번에 다시 돌려 확인하지는 않았습니다).
+
+## 2. 대회 결과
+
+| 구분 | MRR@5 | Hit@1 | Hit@5 |
+|---|---|---|---|
+| 대회 baseline (벡터 검색 Top-5) | 0.5321 | 0.440 | 0.680 |
+| 원문 그대로 본문의 최고점 (run99) | 0.9571 | 0.932 | 0.992 |
+| **최종 제출 (run133)** | **0.9980** | **0.996** | **1.000** |
+
+최종 제출(run133)은 아래 조건에서 나온 점수입니다.
+
+- passage가 원문 그대로가 아닙니다. 공백과 ASCII 문장부호를 지운 가공 본문입니다.
+- 일부 칸은 서로 다른 구간을 이어 붙인 passage입니다.
+- Claude Haiku 5.5(유료 API)의 근거 문장 추출을 썼습니다.
+- 안전망 칸의 규칙과 위치는 리더보드 점수를 보고 채택했습니다.
+
+위 네 가지를 쓰지 않은 구성의 최고점은 run99의 0.9571입니다.
+
+챗봇 평가(정성 평가, 실행마다 1~2턴의 차이가 있음): 개발 시나리오 24턴 0.917, 홀드아웃 12턴 0.833. 기록은 [`chatbot/eval/results/history.csv`](chatbot/eval/results/history.csv)에 있습니다.
+
+## 3. 챗봇 실행
+
+자세한 내용은 [`chatbot/README.md`](chatbot/README.md)에 있습니다.
+
+```
+cd chatbot
+python -m uvicorn app:app --port 8100
+```
+
+브라우저에서 http://localhost:8100 을 열고, 데모 고객을 고른 뒤 질문합니다. 약관 청크 파일(`chatbot/data/chunks.json`)은 약관 파생 데이터라 저장소에 없습니다. 대회 baseline으로 청크를 먼저 만들어야 합니다.
+
+코드로 확인한 구현 내용은 다음과 같습니다.
+
+- **멀티턴**: 세션마다 대화 상태(상품, 특약, 사고, 일자, 주제)와 대화 이력을 서버에 둡니다. 모델에는 최근 3턴을 보냅니다(`pipeline.py`).
+- **질의 재작성**: 후속 질문을 앞선 대화로 채워 검색용 독립 질문으로 바꿉니다(`pipeline.rewrite`).
+- **한 턴 8단계**: 입력 → 재작성 → 의도 분류 → 검색(Function calling) → 근거 판정 → 답변 → 구조화 출력 → 화면.
+- **인용 검증**: 답변의 인용문이 근거 원문에 실제로 있는지 코드로 확인합니다.
+- **평가 시나리오**: 개발용 8개와 홀드아웃 4개, 모두 3턴짜리입니다.
+
+챗봇의 검색기는 대회 초기 구성(run02 방식: e5-small 벡터 Top-30 → bge-reranker-v2-m3 재순위)입니다. 대회 최종 구성(run133)의 본문 가공, 이어 붙인 칸, Haiku 근거 추출, 리더보드로 확인한 규칙은 챗봇에 들어 있지 않습니다. 챗봇은 `contest/` 코드를 import하지 않습니다.
+
+## 4. 폴더 구조
+
+| 폴더·파일 | 무엇인가 | 시작 파일 | 자세한 문서 |
+|---|---|---|---|
+| `contest/` | 대회 실험 코드와 기록 | `contest/baseline.py`, `contest/eval/` | [`contest/runs.md`](contest/runs.md), [`contest/PRESENTATION_SUMMARY.md`](contest/PRESENTATION_SUMMARY.md) |
+| `contest/eval/` | 실험 스크립트(파일 하나가 실험 하나), 자체 평가셋 | `python -m eval.<이름>` | 각 파일 맨 위 설명 |
+| `contest/runs/` | run별 `config.json`(바꾼 내용과 재현 명령) | – | `contest/runs.md` |
+| `chatbot/` | 멀티턴 RAG 챗봇(FastAPI) | `chatbot/app.py` | [`chatbot/README.md`](chatbot/README.md) |
+| `requirements.txt` | 실습용 가상환경 패키지 목록 | – | – |
+| `contest/requirements.txt` | 대회 baseline용 패키지 목록(CPU) | – | [`contest/baseline/rag_baseline/README.md`](contest/baseline/rag_baseline/README.md) |
+
+저장소에 올리지 않은 것: 대회 질문과 제출 파일, 약관 PDF와 그 파생 데이터(청크, 임베딩, 파싱 결과), LLM 호출 기록, 점수 캐시, 내려받은 모델, 가상환경. 대회 규칙이 평가셋의 외부 공유를 금지하기 때문입니다.
+
+## 5. 실행 환경
+
+- Windows 11, Python 3.14.10에서 작업했습니다. 다른 버전에서는 돌려 보지 않았습니다.
+- 가상환경 만들기와 설치:
+
+```
+python -m venv venv
+venv\Scripts\activate.bat
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+- API 키는 `.env` 파일의 `CLAUDE_API_KEY`에 넣습니다. `.env`는 저장소에 올리지 않습니다.
+- GPU가 필요한 작업: 대회의 재순위(KURE-Reranker-nano, KURE-Reranker-base). RTX 3050 6GB에서 작업했습니다. 대회용 GPU 가상환경(`contest/.venv-gpu`)은 패키지 목록 파일을 따로 두지 않았고, 핵심 버전은 6절 표에 적었습니다.
+- GPU가 필요 없는 작업: 대회 baseline, 본문 구성 단계, 챗봇(GPU가 있으면 재순위를 GPU로 실행).
 
 ## 6. 사용한 모델·도구
 
