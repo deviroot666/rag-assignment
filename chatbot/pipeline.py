@@ -3,6 +3,7 @@
 모든 호출은 Haiku 5.5. 단계별 지연·토큰은 trace에 남긴다.
 """
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -110,6 +111,41 @@ def run_turn(session, question, customer_id, emit=None, on_token=None):
     t0 = time.time()
     trace, first = [], {}
     state, memory = session["state"], session["memory"][-MAX_MEMORY_TURNS:]
+    state_before = dict(state)  # 진단용: 이 턴 시작 시 상태
+    f_spec = spec_ev = None
+    gate, lock = {"open": False, "drop": False, "buf": []}, threading.Lock()
+
+    def tok(text):  # 스트리밍: JSON의 answer 값이 생기는 대로 글자를 내보낸다
+        first.setdefault("t", round(time.time() - t0, 2))
+        on_token(text)
+
+    def gated(text):  # C: 판정이 통과할 때까지 글자를 모아 둔다
+        with lock:
+            if gate["drop"]:
+                return
+            if gate["open"]:
+                tok(text)
+            else:
+                gate["buf"].append(text)
+
+    def open_gate():
+        with lock:
+            gate["open"] = True
+            for x in gate["buf"]:
+                tok(x)
+            gate["buf"] = []
+
+    def drop_gate():
+        with lock:
+            gate["drop"], gate["buf"] = True, []
+
+    def build_user(ev, jj):
+        return P.build_answer_user(question, standalone, intent["intent"], state, memory, ev, jj, tools.CONTRACTS.get(customer_id))
+
+    def answer_call(user_msg, on_tok):
+        if on_tok:
+            return llm.call_json_stream("06·07 답변+구조화 출력", P.ANSWER_SYSTEM, user_msg, P.ANSWER_SCHEMA, trace, on_tok, max_tokens=2500)
+        return llm.call_json("06·07 답변+구조화 출력", P.ANSWER_SYSTEM, user_msg, P.ANSWER_SCHEMA, trace, max_tokens=2500)
 
     emit("질문을 검색용으로 다시 쓰는 중")
     standalone = rewrite(question, state, memory, trace)
@@ -128,11 +164,19 @@ def run_turn(session, question, customer_id, emit=None, on_token=None):
     else:
         evidence, calls = search_out
         result["tool_calls"], result["evidence"] = calls, evidence
+        f_spec = spec_ev = None
+        if P.SPEC_ANSWER and evidence:  # C: 판정과 답변을 병렬로 돌린다(답변 프롬프트에는 판정 구역이 없다)
+            spec_ev = evidence
+            f_spec = ThreadPoolExecutor(1).submit(answer_call, build_user(evidence, None), gated if on_token else None)
         j = judge(standalone, evidence, trace)
+        if f_spec is not None:
+            open_gate() if j["score"] > 0 else drop_gate()
+        result["judge_first"] = {"score": j["score"], "reason": j["reason"]}  # 진단용: 재검색 전 첫 판정
         if j["score"] == 0:
             # 근거 0점이면 질의를 바꿔 다시 검색한다: Haiku가 약관 용어로 다른 질의를 만들고, 원 질문 검색도 함께 한다
             emit("근거가 없어 질의를 바꿔 재검색")
             alt = requery(question, standalone, j["reason"], trace)
+            result["requery"] = alt  # 진단용: 04b가 만든 새 질의(실행 안 했으면 이 키가 없다)
             more = {e["id"]: e for e in evidence}
             for q in dict.fromkeys([alt, question.strip()]):  # 중복 제거, 순서 유지
                 if q and q != standalone:
@@ -149,27 +193,29 @@ def run_turn(session, question, customer_id, emit=None, on_token=None):
             else:
                 result.update(status="withheld", answer=WITHHOLD_NO_EVIDENCE)
         else:
-            user_msg = P.build_answer_user(question, standalone, intent["intent"], state, memory, evidence, j, tools.CONTRACTS.get(customer_id))
-            if on_token:  # 스트리밍: JSON의 answer 값이 생기는 대로 글자를 내보낸다
-                def tok(text):
-                    first.setdefault("t", round(time.time() - t0, 2))
-                    on_token(text)
-                out = llm.call_json_stream("06·07 답변+구조화 출력", P.ANSWER_SYSTEM, user_msg, P.ANSWER_SCHEMA, trace, tok, max_tokens=2500)
+            if f_spec is not None and evidence is spec_ev:  # C: 판정과 병렬로 만든 답변을 그대로 쓴다
+                out = f_spec.result()
             else:
-                out = llm.call_json("06·07 답변+구조화 출력", P.ANSWER_SYSTEM, user_msg, P.ANSWER_SCHEMA, trace, max_tokens=2500)
+                out = answer_call(build_user(evidence, None if P.SPEC_ANSWER else j), tok if on_token else None)
             cites = validate_citations(out["citations"], evidence)
             status = out["answer_status"]
             if status in ("answered", "partial") and not cites:  # 인용 없는 답변은 내보내지 않는다
                 status, out["answer"] = "withheld", WITHHOLD_NO_EVIDENCE
-            result.update(status=status, answer=out["answer"], follow_up=out["follow_up_question"],
+            result.update(status=status, answer=out["answer"], follow_up=out.get("follow_up_question", ""),
                           citations=cites, condition_checks=out["condition_checks"])
-            for k, v in out["state_update"].items():
+            result["state_update"] = dict(out.get("state_update") or {})  # 진단용: LLM이 낸 원래 state_update
+            for k, v in result["state_update"].items():
                 if v and k in state:
                     state[k] = v
 
+    if f_spec is not None:  # 버려진 병렬 답변도 끝까지 기다려 trace(비용)에 남긴다
+        try:
+            f_spec.result()
+        except Exception:
+            pass
     shown = result["answer"] or result["follow_up"]
     session["memory"].append({"q": question, "a": shown})
-    result.update(state=dict(state), trace=trace, latency=round(time.time() - t0, 2), first_token_s=first.get("t"))
+    result.update(state_before=state_before, state=dict(state), trace=trace, latency=round(time.time() - t0, 2), first_token_s=first.get("t"))
     return result
 
 

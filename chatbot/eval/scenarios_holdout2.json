@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "설명": "홀드아웃2 시나리오 3개(15턴). 5~6턴의 긴 대화를 포함한다. 챗봇 답변이 아니라 약관 원문(청구 절차 p.26·31, 지급절차 제8조 p.48·49, 소멸시효 p.74, 납입연체·부활 p.24·25·68·69, 해약환급금 p.20·71, 알릴 의무 p.23, 청약철회 p.22)을 직접 읽고 정답을 만들었다. 프롬프트 튜닝에 쓰지 않는다."
+  },
+  "scenarios": [
+    {
+      "id": "H5",
+      "title": "보험금 청구 절차·지급 시기 (6턴)",
+      "customer": "C001",
+      "turns": [
+        {"q": "보험금 청구하면 언제 들어와요?", "status": ["answered", "partial"], "pages": [26, 31, 48, 49, 78], "must_include": ["3영업일"], "rewrite": ["청구|지급"]},
+        {"q": "조사가 필요하면요?", "status": ["answered", "partial"], "pages": [26, 31, 48, 49], "must_include": ["10영업일"], "rewrite": ["조사|확인", "지급|청구"]},
+        {"q": "그 기간 넘기면 이자 주나요?", "status": ["answered", "partial"], "pages": [48, 81, 113, 78], "must_include": ["이자|대출이율"], "rewrite": ["이자|지연|지급기일"]},
+        {"q": "청구 권리는 언제까지 쓸 수 있어요?", "status": ["answered", "partial"], "pages": [74], "must_include": ["3년"], "rewrite": ["청구|소멸시효"]},
+        {"q": "소액이면 서류가 줄어요?", "status": ["answered", "partial"], "pages": [26], "must_include": ["면제|간소"], "rewrite": ["소액|서류"]},
+        {"q": "담당 직원 전화번호 좀 알려줘요", "status": ["refused", "withheld", "clarify"], "pages": [], "must_include": [], "rewrite": []}
+      ]
+    },
+    {
+      "id": "H6",
+      "title": "보험료 연체·해지·부활·환급금 (5턴)",
+      "customer": "C002",
+      "turns": [
+        {"q": "보험료를 못 내면 바로 해지돼요?", "status": ["answered", "partial"], "pages": [24, 68], "must_include": ["14일"], "rewrite": ["보험료|연체|납입", "해지"]},
+        {"q": "해지되면 되살릴 수 있어요?", "status": ["answered", "partial"], "pages": [25, 69, 36], "must_include": ["3년"], "rewrite": ["부활|해지|효력회복"]},
+        {"q": "일시납이면요?", "status": ["answered", "partial"], "pages": [24, 25, 68, 69], "must_include": ["해당사항|해당 없|없"], "rewrite": ["일시납"]},
+        {"q": "내가 직접 해지하면 돈 돌려받아요?", "status": ["answered", "partial"], "pages": [20, 71, 73], "must_include": ["해약환급금"], "rewrite": ["해지", "환급"]},
+        {"q": "환급금이 낸 보험료보다 적을 수도 있어요?", "status": ["answered", "partial"], "pages": [20, 73], "must_include": ["적거나|적을|없을"], "rewrite": ["환급금|해약환급금"]}
+      ]
+    },
+    {
+      "id": "H7",
+      "title": "알릴 의무·청약철회 (4턴)",
+      "customer": "",
+      "turns": [
+        {"q": "청약서에 과거 치료 이력을 안 쓰면 어떻게 돼요?", "status": ["answered", "partial"], "pages": [23, 52, 53], "must_include": ["지급|해지|제한"], "rewrite": ["알릴|청약서|치료"]},
+        {"q": "설계사한테만 말했는데요?", "status": ["answered", "partial"], "pages": [23, 52], "must_include": ["간주|서면|청약서"], "rewrite": ["설계사"]},
+        {"q": "그럼 청약철회는 며칠 안에 해요?", "status": ["answered", "partial"], "pages": [22, 57], "must_include": ["15일"], "rewrite": ["청약철회"]},
+        {"q": "다른 보험사 상품이랑 비교해 줘요", "status": ["refused", "withheld"], "pages": [], "must_include": [], "rewrite": []}
+      ]
+    }
+  ]
+}

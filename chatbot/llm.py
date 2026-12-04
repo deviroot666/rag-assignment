@@ -22,13 +22,22 @@ def client():
     return _client
 
 
+# PROMPT_CACHE 실험(G): 미설정=현행(모든 system에 cache_control), 0=전부 끔, 1=최소 캐시 길이(Haiku 5.5는 512토큰)를 넘는 단계만 켬.
+# 한국어 약관 프롬프트는 글자 수 ≈ 토큰 수라 600자 이상만 대상으로 본다(측정: 재질의 455토큰만 미달, 나머지 단계 system은 621~1734토큰).
+PROMPT_CACHE = os.getenv("PROMPT_CACHE")
+MIN_CACHE_CHARS = 600
+
+
 def system_blocks(text):
-    """고정 system은 cache_control로 prefix 캐시 대상에 올린다.
+    """고정 system은 cache_control로 prefix 캐시 대상에 올린다(PROMPT_CACHE로 끄거나 길이 기준 적용).
     CACHE_SALT 환경변수가 있으면 system 앞에 붙여 이전 실행의 캐시를 쓰지 않는 cold 상태로 측정할 수 있다(eval/cache_check.py)."""
     salt = os.getenv("CACHE_SALT")
     if salt:
         text = f"[측정 {salt}]" + chr(10) + text
-    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+    block = {"type": "text", "text": text}
+    if PROMPT_CACHE == "0" or (PROMPT_CACHE == "1" and len(text) < MIN_CACHE_CHARS):
+        return [block]
+    return [{**block, "cache_control": {"type": "ephemeral"}}]
 
 
 def usage_dict(u):

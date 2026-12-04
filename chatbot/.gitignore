@@ -5,3 +5,11 @@ data/logs/
 data/*.log
 __pycache__/
 data/summaries/
+eval/results/search_log.jsonl
+
+# 약관 원문 문장이 들어 있는 진단 산출물은 올리지 않는다 (대회 규칙)
+eval/results/diag_*.csv
+eval/results/page_audit.md
+
+eval/results/detail.csv
+eval/results/history.xlsx

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>보험 상담 RAG 챗봇 프로젝트 브리프 (Claude 채팅용)</title>
+<style>
+  :root { --bg:#fff; --fg:#1b2b3a; --muted:#5b6b7b; --card:#eef3f7; --navy:#0f2a43; --teal:#1f7a8c; --amber:#f2a541; --line:#d5dfe8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10202e; --fg:#e6eef4; --muted:#9db0c0; --card:#183247; --navy:#0b1a28; --teal:#58b6c8; --amber:#f2a541; --line:#2a455b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 "Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-top: 4px; }
+  h3 { font-size: 17px; margin: 22px 0 8px; color: var(--teal); }
+  p, li { margin: 6px 0; }
+  ul { padding-left: 22px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .note { background: var(--card); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+  .warn { border-left: 4px solid var(--amber); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--card); }
+  code { background: var(--card); padding: 1px 6px; border-radius: 5px; font-size: 14px; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin: 14px 0 6px; }
+  nav a { background: var(--card); color: var(--fg); text-decoration: none; padding: 5px 12px; border-radius: 999px; font-size: 14px; }
+  .prompt { position: relative; background: var(--card); border-radius: 10px; padding: 16px; white-space: pre-wrap; font-size: 14.5px; }
+  button { font: inherit; font-size: 14px; background: var(--teal); color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; margin-top: 10px; }
+  .status { color: var(--muted); font-size: 14px; margin-left: 10px; }
+  .tag { display:inline-block; font-size:12px; background:var(--teal); color:#fff; padding:1px 8px; border-radius:999px; margin-left:6px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>보험 상담 RAG 챗봇 프로젝트 브리프</h1>
+  <p class="lead">Claude 채팅이 이 프로젝트를 이해하고 이어서 설계·문구 작업을 돕기 위한 컨텍스트 문서. 2026-12-04 기준. 약관 원문과 약관 파생 데이터는 담지 않았다.</p>
+  <nav>
+    <a href="#overview">개요</a><a href="#flow">한 턴 흐름</a><a href="#multiturn">멀티턴 현황</a><a href="#eval">평가 결과</a>
+    <a href="#deck">발표 덱</a><a href="#limits">한계</a><a href="#request">지금 요청</a><a href="#rules">지킬 규칙</a>
+  </nav>
+
+  <h2 id="overview">1. 개요</h2>
+  <ul>
+    <li><b>무엇</b>: 보험 상담사가 통화 중에 치아보험 약관(294쪽)을 물으면, 약관에서 근거를 찾아 <b>조항·쪽 인용이 붙은 답변</b>을 하는 멀티턴 RAG 웹 챗봇. 근거가 부족하면 지어내지 않고 <b>먼저 되묻고</b>, 그래도 안 되면 보류한다.</li>
+    <li><b>기술</b>: Python, FastAPI, 단일 HTML 화면(SSE). LLM은 전 단계 <code>claude-haiku-5-5</code>. 임베딩 multilingual-e5-small, 재순위 bge-reranker-v2-m3(GPU fp16 약 1초).</li>
+    <li><b>필수 조건(과제)</b>: 검색 도구 연동, 3턴 이상 멀티턴, 모든 답변 조항·쪽 인용, 근거 없으면 보류·되묻기, 1주차 기법(프롬프트·구조화 출력·Function calling·Context Engineering·평가).</li>
+    <li><b>선택 과제 5개 모두 구현</b>: 스트리밍, 근거 하이라이트, 상담 요약, 고객 안내 멘트, Prefix cache 측정.</li>
+    <li><b>규모</b>: 평균 지연 약 10초(한 턴에 LLM 호출 6~7회), 턴당 약 $0.0018. 약관 청크 772개, 데모 고객 계약(가상) 2건.</li>
+  </ul>
+
+  <h3>파일 구조 (rag/chatbot)</h3>
+  <table>
+    <tr><th>파일</th><th>역할</th></tr>
+    <tr><td><code>app.py</code></td><td>FastAPI. <code>/api/start</code>, <code>/api/chat</code>(SSE), <code>/api/summary</code>, <code>/api/script</code>, <code>/api/customers</code>. 세션은 서버 메모리</td></tr>
+    <tr><td><code>pipeline.py</code></td><td>한 턴 8단계, 인용 검증, 요약·멘트 생성. <code>MAX_MEMORY_TURNS = 3</code></td></tr>
+    <tr><td><code>prompts.py</code></td><td>단계별 system 프롬프트, Few-shot, JSON 스키마, user 빌더</td></tr>
+    <tr><td><code>llm.py</code></td><td>Haiku 5.5 호출 래퍼(구조화 출력, 스트리밍, prefix cache)</td></tr>
+    <tr><td><code>tools.py</code>, <code>retriever.py</code></td><td>도구 <code>search_policy</code>·<code>get_clause</code>·<code>get_contract</code>, 검색(e5 Top-30 → bge 재순위)</td></tr>
+    <tr><td><code>static/chat.html</code></td><td>웹 화면: 대화, 상태 칩, 인용 버튼, 근거 패널(하이라이트), 처리 과정</td></tr>
+    <tr><td><code>eval/</code></td><td>시나리오 JSON, <code>run_eval.py</code>(규칙+루브릭 채점), 결과 CSV·xlsx</td></tr>
+  </table>
+
+  <h2 id="flow">2. 한 턴의 8단계</h2>
+  <table>
+    <tr><th>#</th><th>단계</th><th>내용</th><th>기법</th></tr>
+    <tr><td>1</td><td>질문 입력</td><td>질문 + 대화 상태 + 최근 3턴 + 고객 계약</td><td>Context Engineering</td></tr>
+    <tr><td>2</td><td>질의 재작성</td><td>"그럼", "그거"를 채워 독립 질문으로</td><td>Chaining, Few-shot</td></tr>
+    <tr><td>3</td><td>의도 분류</td><td>보장여부·지급조건·면책·절차·약관외 (검색과 병렬)</td><td>분류</td></tr>
+    <tr><td>4</td><td>약관 검색</td><td>LLM이 도구 선택, 앱이 실행, 호출 4회 상한, 특약 필터</td><td>Function calling</td></tr>
+    <tr><td>5</td><td>근거 판정</td><td>0·1·2점. 0점이면 약관 용어로 질의를 바꿔 재검색, 그래도 0이면 되묻기 또는 보류</td><td>Rubric, 정보 부족 처리</td></tr>
+    <tr><td>6</td><td>답변 생성</td><td>지급 조건을 하나씩 대조(condition_checks)한 뒤 결론</td><td>CoT, Markdown 템플릿</td></tr>
+    <tr><td>7</td><td>구조화 출력</td><td>답변·인용·answer_status·되묻기·state_update를 JSON Schema로 고정</td><td>Structured Outputs</td></tr>
+    <tr><td>8</td><td>화면</td><td>근거 원문·쪽·구간, 상태 칩, 처리 과정</td><td></td></tr>
+  </table>
+  <p><code>answer_status</code> 5가지: <code>answered</code> / <code>partial</code> / <code>clarify</code>(되묻기) / <code>refused</code>(약관 밖) / <code>withheld</code>(답변 보류).</p>
+  <div class="note"><b>코드가 직접 막는 것</b>: 인용 없는 답변은 <code>withheld</code>로 강제 변경 · 쪽·조항은 LLM이 아니라 코드가 근거에서 채움 · 인용문이 원문에 있는지 검증(2-gram 85%) · 가입 후 경과 기간은 코드가 계산 · 고객이 가입하지 않은 특약 구간은 검색 후보에서 제외.</div>
+
+  <h2 id="multiturn">3. 멀티턴 현황 <span class="tag">설계 대상</span></h2>
+  <ul>
+    <li>세션은 서버 메모리 dict: <code>SESSIONS[sid] = customer_id, state, memory, history, lock</code>. 턴마다 <code>history</code>에 결과가 쌓인다.</li>
+    <li><b>최대 턴 수 제한 없음, 호출 제한 없음.</b></li>
+    <li>모델에는 <b>대화 상태</b>(상품·특약·사고·일자·주제) + <b>최근 3턴</b>만 보낸다. 원본 이력은 서버에만 있다. (과제의 "3턴 이상 멀티턴"과 "최근 3턴 창"은 다른 개념.)</li>
+    <li>새 대화를 시작할 때 이전 상담이 아직 요약되지 않았으면 자동 요약해 파일로 저장한다.</li>
+    <li>검증한 가장 긴 대화는 <b>6턴</b>(홀드아웃2). 평가 시나리오 대부분은 3턴이고 10턴 이상은 검증하지 못했다.</li>
+    <li>서버를 재시작하면 세션이 사라진다. 인증 없음.</li>
+  </ul>
+  <h3>데모 3턴 예시 (평가 시나리오 S2, 고객 C001)</h3>
+  <table>
+    <tr><th>턴</th><th>질문</th><th>챗봇이 하는 일</th></tr>
+    <tr><td>1</td><td>틀니 치료비는 연간 몇 번까지 나와요?</td><td>계약을 읽고 검색, 인용 답변, 상태에 "틀니" 저장</td></tr>
+    <tr><td>2</td><td>그럼 브릿지는요?</td><td>질의 재작성이 "그럼"을 풀어 독립 질문으로 변환 후 검색</td></tr>
+    <tr><td>3</td><td>가입한 지 얼마 안 됐으면 지급액이 줄어드나요?</td><td>가입 경과 기간을 코드가 계산해 근거와 대조, 근거가 부족하면 먼저 되묻기</td></tr>
+  </table>
+  <p class="lead">2턴의 재작성 결과와 3턴의 되묻기 여부는 설명용 예시이며 실제 동작은 확인하지 않았다.</p>
+
+  <h2 id="eval">4. 평가 결과</h2>
+  <p>채점: 규칙 채점(상태, 인용 쪽, 핵심 사실, 재작성) + Haiku 루브릭(충실도·완결성 0~2). "종합 통과"는 규칙 4개를 모두 통과한 턴의 비율.</p>
+  <h3>개선 히스토리 (dev 24턴)</h3>
+  <table>
+    <tr><th>run</th><th>변경</th><th>종합 통과</th><th>인용 일치</th></tr>
+    <tr><td>v1</td><td>기준선</td><td>0.708</td><td>0.852</td></tr>
+    <tr><td>v2</td><td>특약 구간 라벨·특약 필터</td><td>0.833</td><td>0.767</td></tr>
+    <tr><td>v3</td><td>인용 원문 복사·2-gram 검증</td><td>0.792</td><td>0.938</td></tr>
+    <tr><td>v4</td><td>새 보장 질문은 이전 치료와 분리</td><td>0.875</td><td>0.964</td></tr>
+    <tr><td>v5</td><td>근거 0점이면 원 질문으로 재검색</td><td>1.000</td><td>0.957</td></tr>
+  </table>
+  <h3>3세트 × 3회 평균 (종합 통과)</h3>
+  <table>
+    <tr><th>세트</th><th>턴</th><th>정정 전</th><th>정정 후</th></tr>
+    <tr><td>dev (튜닝에 사용)</td><td>24</td><td>0.986</td><td>0.986</td></tr>
+    <tr><td>홀드아웃</td><td>12</td><td>0.778</td><td>0.917</td></tr>
+    <tr><td>홀드아웃2 (5~6턴 포함)</td><td>15</td><td>0.711</td><td>0.822</td></tr>
+  </table>
+  <div class="note warn">점수가 오른 것은 개선이 아니라 정답 쪽 기준 정정 효과다. dev 1.0은 낙관적이고, 처음 보는 세트의 실제 수준은 약 0.8. 같은 코드 반복 편차가 ±0.05~0.10이라 1~2턴 차이는 잡음. 한 변수씩 비교한 실험(Few-shot 유무, 전체 이력 vs 상태 요약, JSON 순서)은 모두 잡음 범위여서 기본 설정을 유지했다. CX2b(일반 규정은 주계약 인용)는 사전 기준 2회 미달로 불채택.</div>
+  <p><b>Prefix cache</b>: cold 시작 6턴 기준 입력 토큰의 36.8%가 캐시 hit(warm이면 45% 안팎). 분류·재작성 hit 0.60~0.78, 판정·답변 0.21~0.32.</p>
+
+  <h2 id="deck">5. 발표 덱 (13장, pptx)</h2>
+  <p>제목 <b>"이어 묻고, 되묻고, 근거로 답하는 약관 상담"</b>, 발표자 최현이. 한 장에 한 메시지, 발표 노트에 말할 내용 포함.</p>
+  <table>
+    <tr><th>#</th><th>슬라이드</th><th>#</th><th>슬라이드</th></tr>
+    <tr><td>1</td><td>표지(칩 3개: 인용, 먼저 되묻기, 선택 5개)</td><td>8</td><td>데모: 3턴 대화</td></tr>
+    <tr><td>2</td><td>문제와 해결 원칙</td><td>9</td><td>개선 히스토리(꺾은선)</td></tr>
+    <tr><td>3</td><td>MVP 로드맵 4단계</td><td>10</td><td>점수를 그대로 믿지 않았다(막대)</td></tr>
+    <tr><td>4</td><td>전체 구조 다이어그램</td><td>11</td><td>속도·비용·캐시</td></tr>
+    <tr><td>5</td><td>한 턴의 8단계</td><td>12</td><td>한계와 다음 단계, 배운 점</td></tr>
+    <tr><td>6</td><td>코드로 막은 것</td><td>13</td><td>Q&amp;A</td></tr>
+    <tr><td>7</td><td>사용한 기법(강의 조건 표)</td><td></td><td></td></tr>
+  </table>
+  <p><b>MVP 구분(발표용 정리)</b>: MVP 0 연습(IT 헬프데스크 챗봇) → MVP 1 검색 대회(MRR@5 0.532 → 0.998) → MVP 2 챗봇 최소 기능(필수 4가지) → MVP 3 선택 기능과 개선(v1→v5).</p>
+  <h3>12번 슬라이드 "한계" 칸 (짧은 명사구 4개, 15pt)</h3>
+  <ul>
+    <li>표 수치 질문에서 검색 누락</li>
+    <li>인용 쪽 불일치가 주된 감점 원인</li>
+    <li>평가 51턴으로 표본이 작음</li>
+    <li>인증·세션 저장 없음</li>
+  </ul>
+
+  <h2 id="limits">6. 알려진 한계</h2>
+  <ul>
+    <li>표 수치 질문에서 정답 조각을 검색이 놓친다(감액 비율 표 등).</li>
+    <li>인용 쪽 불일치가 주된 감점 원인(page_ok 0.78~0.92).</li>
+    <li>평가 51턴, 대부분 3턴 대화. 긴 대화(10턴 이상)에서 "상태 + 최근 3턴"이 이득인지 미검증.</li>
+    <li>지연 한 턴 약 10초(직렬 LLM 호출).</li>
+    <li>운영: 인증 없음, 세션 메모리, 로그에 상담 내용 저장, 호출 제한 없음.</li>
+  </ul>
+
+  <h2 id="request">7. 지금 요청: 멀티턴 최대 턴 수 제한 설계</h2>
+  <p>내 생각: 기본 6턴(환경변수 <code>MAX_TURNS</code>, 0이면 제한 없음). 한도 직전 턴에 안내, 한도 도달 후 질문은 LLM 호출 없이 안내만 반환, 도달 시 상담 요약 자동 저장 후 새 대화 안내. 한도 응답은 기존 상태값과 섞지 않고 별도 필드(<code>limit_reached</code>)로 표현. 검증한 최대 길이가 6턴이라 6을 추천하는 중이고, 5도 가능.</p>
+  <p>Claude 채팅에 아래 요청을 그대로 주면 된다.</p>
+  <div class="prompt" id="req">위 브리프를 전제로 보험 상담 챗봇에 "최대 턴 수 제한"을 설계해줘. 너는 내 코드를 볼 수 없으니 브리프의 사실만 전제로 해줘.
+
+1. 설계(기본 6턴, MAX_TURNS 환경변수, 한도 직전 안내, 한도 도달 후 LLM 호출 없이 안내, 자동 요약 저장, limit_reached 별도 필드)가 타당한지 검토하고, 6턴이 적절한지와 놓친 위험(통화 중 상담이 끊기는 문제, 새 대화로 넘어갈 때 앞 맥락이 사라지는 문제)을 짚어줘.
+2. 한도 직전 안내, 한도 도달 안내, 새 대화 버튼 문구를 상담사가 통화 중 읽기 쉬운 짧은 한국어로 써줘. 상담사를 탓하는 뉘앙스가 없어야 해.
+3. FastAPI 서버 로직을 파이썬 코드 조각으로 보여줘(턴 수 세기, 한도 직전 안내 필드, 한도 도달 시 LLM 호출 없이 반환, 자동 요약 중복 저장 방지).
+4. 화면 변경(남은 턴 표시, 경고, 입력창 비활성화, 새 대화 버튼 강조)을 코드 조각과 함께 알려줘.
+5. MAX_TURNS를 3으로 낮춰서 보는 방식 등 확인용 테스트 계획을 짧게 줘.
+6. 발표 12번 슬라이드 "한계" 칸에 넣을 한 줄을 25자 안팎의 명사구 2~3개 후보로 써줘(마침표 없이, 위 4개 항목과 문체를 맞춰서). 취지: 검증한 최대 길이 6턴, 10턴 이상 미검증, 그래서 6턴으로 제한.</div>
+  <button id="copy">요청 복사</button><span class="status" id="st"></span>
+
+  <h2 id="rules">8. 지킬 규칙</h2>
+  <ul>
+    <li>모든 LLM 호출은 <code>claude-haiku-5-5</code>만 쓴다(다른 모델 제안 금지).</li>
+    <li>약관 원문과 약관 파생 데이터는 외부에 올리지 않는다. 예시 문구에도 약관 구절을 넣지 않는다.</li>
+    <li>검증하지 못한 것을 사실처럼 쓰지 않는다. 추정이면 추정이라고 표시한다.</li>
+    <li>코드 조각은 실제 코드를 보지 않고 쓴 것이므로, 적용은 Claude Code에서 실제 <code>app.py</code>, <code>chat.html</code>에 맞춰 한다.</li>
+  </ul>
+</main>
+<script>
+  document.getElementById('copy').addEventListener('click', function () {
+    var text = document.getElementById('req').innerText;
+    var st = document.getElementById('st');
+    function ok() { st.textContent = '복사했어요'; }
+    function fail() {
+      var r = document.createRange(); r.selectNodeContents(document.getElementById('req'));
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      st.textContent = '선택됨. Ctrl+C로 복사하세요';
+    }
+    try { navigator.clipboard.writeText(text).then(ok, fail); } catch (e) { fail(); }
+  });
+</script>
+</body>
+</html>

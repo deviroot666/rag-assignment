@@ -34,22 +34,43 @@ def section_of(page):
     return name
 
 
-CLAUSE_RE = re.compile(r"제\s?\d+\s?조\s?[\(（][^\)）]{1,30}[\)）]")
+CLAUSE_RE = re.compile(r"제\s?\d+\s?조(?:의\s?\d+)?\s?[\(（][^\)）]{1,30}[\)）]")         # 제3조(보험금의 지급사유)
+CLAUSE_HEAD_RE = re.compile(r"^#+\s*(제\s?\d+\s?조(?:의\s?\d+)?\s+[^\n|]{1,30})", re.M)  # ### 제4조  보험금 지급에 관한 세부규정
+TABLE_HEAD_RE = re.compile(r"^#+\s*((?:부표|별표)\s?\d*[^\n|]{0,30})", re.M)              # ### 부표1｜ 보험금 지급기준표
+ANY_HEAD_RE = re.compile(r"^#+\s*([^\n|#]{2,30})", re.M)
+LOOSE_SECTIONS = {"안내·요약(소비자 안내문)", "별첨(법 조문·분류표)"}  # 조항 구조가 약해 일반 제목도 라벨로 쓴다
 _s = {}
+
+
+def _labels(text, loose):
+    """청크 안의 조항·표 제목을 (위치, 라벨)로 모은다. loose면 일반 제목도 포함한다."""
+    out = []
+    for m in CLAUSE_RE.finditer(text):
+        out.append((m.start(), re.sub(r"\s+", "", m.group())))
+    for m in CLAUSE_HEAD_RE.finditer(text):
+        out.append((m.start(1), re.sub(r"\s+", " ", m.group(1)).strip()))
+    for m in TABLE_HEAD_RE.finditer(text):
+        out.append((m.start(1), re.sub(r"\s+", " ", m.group(1)).strip()))
+    if loose and not out:
+        for m in ANY_HEAD_RE.finditer(text):
+            out.append((m.start(1), re.sub(r"[*_<>/]|mark", "", m.group(1)).strip()))
+    return sorted(out)
 
 
 def _load_chunks():
     rows = json.loads(CHUNKS.read_text(encoding="utf-8"))
-    last, last_page = "", None
-    for r in rows:  # 조항 라벨: 청크 안의 마지막 '제N조(제목)', 없으면 같은 쪽 직전 청크 것만 이어받음(쪽이 다르면 비움)
-        found = CLAUSE_RE.findall(r["text"])
+    last, last_section = "", None
+    for r in rows:
+        # 조항 라벨: 청크의 마지막 조항·표 제목. 없으면 같은 구간(특약) 안에서 직전 라벨을 이어받는다(조항이 다음 쪽으로 이어지므로).
+        # 구간이 바뀌면 비우고, 별첨·안내문은 일반 제목도 라벨로 쓴다.
+        sec = section_of(r["page"])
+        if sec != last_section:
+            last, last_section = "", sec
+        found = _labels(r["text"], sec in LOOSE_SECTIONS)
         if found:
-            last = re.sub(r"\s+", "", found[-1])
-            last_page = r["page"]
-        elif r["page"] != last_page:
-            last = ""
-        r["clause"] = last
-        r["section"] = section_of(r["page"])
+            last = found[-1][1]
+        r["clause"] = last or sec  # 조항 제목이 아직 없는 구간 첫머리는 구간(특약) 이름으로 표시
+        r["section"] = sec
     return rows
 
 
@@ -89,14 +110,16 @@ def get_page(page):
     return [r for r in _state()["rows"] if r["page"] == page]
 
 
-def search(query, k=5, section=None):
-    """질의 -> [{'id','page','section','clause','text','score'}] (재순위 점수 내림차순). section을 주면 그 구간(특약) 안에서만 찾는다."""
+def search(query, k=5, section=None, exclude_sections=None):
+    """질의 -> [{'id','page','section','clause','text','score'}] (재순위 점수 내림차순). section을 주면 그 구간(특약) 안에서만 찾고, exclude_sections에 든 구간은 후보에서 뺀다."""
     s = _state()
     q = s["emb_model"].encode(["query: " + query], normalize_embeddings=True)[0]
     sims = s["emb"] @ q
     order = sims.argsort()[::-1]
     if section:  # 특약 필터: 구간 이름에 section 문자열이 들어간 청크만
         order = [i for i in order if section in s["rows"][i]["section"]]
+    if exclude_sections:  # 가입하지 않은 특약 구간 제외(tools가 FILTER_UNHELD_RIDERS일 때 넘긴다)
+        order = [i for i in order if s["rows"][i]["section"] not in exclude_sections]
     order = order[:N_CANDIDATES]
     cands = [s["rows"][i] for i in order]
     scores = s["ce"].predict([(query, c["text"]) for c in cands], batch_size=16, show_progress_bar=False)

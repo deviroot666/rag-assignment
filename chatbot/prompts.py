@@ -225,8 +225,9 @@ def build_judge_user(standalone, evidence):
 
 def build_answer_user(question, standalone, intent, state, memory, evidence, judge, contract):
     # 근거를 질문 가까이(맨 뒤)에 둔다
+    judge_part = (f"# 근거 판정\nscore={judge['score']} / 더 필요한 정보: {', '.join(judge['missing_info']) or '없음'}\n\n") if judge else ""
     return (f"# 고객 계약\n{fmt_contract(contract)}\n\n# 대화 상태\n{fmt_state(state)}\n\n# 최근 대화\n{fmt_recent(memory)}\n\n"
-            f"# 근거 판정\nscore={judge['score']} / 더 필요한 정보: {', '.join(judge['missing_info']) or '없음'}\n\n"
+            f"{judge_part}"
             f"# 근거\n{fmt_evidence(evidence)}\n\n"
             f"# 질문\n상담사 질문: {question}\n독립 질문: {standalone}\n의도: {intent}\n\n"
             f"# Output format\nJSON 스키마를 따른다.")
@@ -235,6 +236,38 @@ def build_answer_user(question, standalone, intent, state, memory, evidence, jud
 # ───────── 답변 JSON 순서 A/B: ANSWER_FIRST=1이면 answer를 condition_checks보다 앞에 둔다 ─────────
 # 스트리밍에서 첫 글자가 빨라지는 대신, 조건 대조(CoT)를 쓰기 전에 결론부터 쓰게 되어 품질이 달라질 수 있어 평가로 비교한다.
 import os as _os
+
+# ───────── CX2b: CITE_GENERAL_FROM_MAIN=1이면 계약 일반 규정은 증거에 주계약 조항이 있을 때 주계약을 인용하게 한다(기본 꺼짐) ─────────
+CITE_GENERAL_FROM_MAIN = _os.getenv("CITE_GENERAL_FROM_MAIN") == "1"
+if CITE_GENERAL_FROM_MAIN:
+    _cx2b = (
+        "12. 해지·부활·해약환급금·청구서류·보험료 납입 같은 계약 일반 규정은, 근거에 주계약 조항이 있으면 주계약 조항을 인용한다(특약 구간에 같은 내용이 반복되어 있어도 주계약을 우선한다). "
+        "특약 고유 내용(보장 내용, 지급 사유, 지급 금액, 면책·감액 기간)은 해당 특약 조항을 인용한다. 근거에 주계약 조항이 없으면 있는 근거로 그대로 답한다."
+    )
+    _anchor = "6. 약관 밖 질문이면"
+    assert _anchor in ANSWER_SYSTEM
+    ANSWER_SYSTEM = ANSWER_SYSTEM.replace(_anchor, _cx2b + chr(10) + _anchor, 1)
+
+# ───────── 지연 실험 A: ANSWER_SLIM=1이면 답변 출력을 줄인다(기본 꺼짐) ─────────
+# state_update·follow_up_question은 값이 있을 때만 쓰게(필수 해제), 조건 대조 3줄·인용 2개·답변 3~4문장으로 줄인다.
+ANSWER_SLIM = _os.getenv("ANSWER_SLIM") == "1"
+if ANSWER_SLIM:
+    for _old, _new in [
+        ("항목은 최대 5개, 한 줄씩 짧게 쓴다.", "항목은 최대 3개, 한 줄씩 아주 짧게(15자 안팎) 쓴다."),
+        ("3~6문장 이내", "3~4문장 이내"),
+        ("4. citations에는 답변에 실제로 쓴 근거만 넣는다.", "4. citations에는 답변에 실제로 쓴 근거만 최대 2개 넣는다."),
+        ("원문에서 글자 하나 바꾸지 않고 그대로 복사한 15~40자 한 구절이다", "원문에서 글자 하나 바꾸지 않고 그대로 복사한 15~30자 한 구절이다"),
+        ("모르면 빈 문자열이다.", "state_update는 새로 알게 된 값이 있는 키만 적고 없으면 빈 객체({})로 둔다. follow_up_question은 clarify일 때만 적고 그 외에는 생략한다."),
+    ]:
+        assert _old in ANSWER_SYSTEM, _old
+        ANSWER_SYSTEM = ANSWER_SYSTEM.replace(_old, _new, 1)
+    ANSWER_SCHEMA["required"] = ["condition_checks", "answer_status", "answer", "citations"]
+    ANSWER_SCHEMA["properties"]["state_update"]["required"] = []
+
+# ───────── 지연 실험 C: SPEC_ANSWER=1이면 근거 판정과 답변을 병렬로 돌린다(기본 꺼짐) ─────────
+# 답변 프롬프트에서 '근거 판정' 구역을 뺀다(pipeline이 judge=None으로 호출).
+SPEC_ANSWER = _os.getenv("SPEC_ANSWER") == "1"
+
 
 # ───────── Few-shot A/B: FEWSHOT=0이면 system의 예시 블록(# 예시 / # 경계 사례 / # 좋은 답변 예)을 뺀다 ─────────
 FEWSHOT = _os.getenv("FEWSHOT", "1") == "1"

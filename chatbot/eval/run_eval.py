@@ -52,6 +52,17 @@ def any_of(spec, text):
     return any(norm(opt) in norm(text) for opt in spec.split("|"))
 
 
+GENERAL_SECTIONS = {"안내·요약(소비자 안내문)", "주계약 약관", "별첨(법 조문·분류표)"}
+
+
+def unheld_cite(citations, contract):
+    """미가입 특약 인용 지표: 인용 쪽 중 고객이 가입하지 않은 특약 구간 쪽이 하나라도 있으면 1, 없으면 0. 고객 계약이 없으면 N/A(빈 값)."""
+    if not contract:
+        return ""
+    held = set(contract["riders"])
+    return int(any(retriever.section_of(c["page"]) not in GENERAL_SECTIONS | held for c in citations))
+
+
 def rubric(q, answer, cites, trace, contract):
     ev = "\n\n".join(f"[p.{c['page']}] {c['text'].strip()}" for c in cites)
     user = f"# 고객 계약 정보\n{prompts.fmt_contract(contract)}\n\n# 질문\n{q}\n\n# 근거 조각\n{ev}\n\n# 답변\n{answer}\n\n# Output format\nfaithfulness, completeness, issues."
@@ -100,9 +111,20 @@ def main():
                    "cited_pages": ",".join(map(str, cited_pages)), "expected_pages": ",".join(map(str, t["pages"])),
                    "quote_verified": (sum(ver) / len(ver)) if ver else "", "faithfulness": rb["faithfulness"] if rb else "",
                    "completeness": rb["completeness"] if rb else "", "judge_issues": rb["issues"] if rb else "",
-                   "judge_score": r["judge"]["score"] if r["judge"] else "", "latency_s": r["latency"], "first_token_s": r.get("first_token_s") or "",
+                   "rider_unheld_cite": unheld_cite(r["citations"], tools.CONTRACTS.get(sc["customer"])), "judge_score": r["judge"]["score"] if r["judge"] else "", "latency_s": r["latency"], "first_token_s": r.get("first_token_s") or "",
                    "calls": llm_cost_calls, "cost_usd": round(cost, 6), "eval_overhead_cost_usd": round(overhead, 6), "answer": shown}
             rows.append(row)
+            RESULTS.mkdir(exist_ok=True)  # 진단용: 턴마다 실제 검색 질의(도구 호출·04b)와 판정을 따로 남긴다(detail.csv 열은 그대로)
+            with open(RESULTS / "search_log.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps({"run_id": run_id, "prompt_ver": a.prompt_ver, "set": a.file, "scenario": sc["id"], "turn": n,
+                                    "question": t["q"], "standalone": r["standalone"], "tool_calls": r["tool_calls"],
+                                    "judge_first": r.get("judge_first"), "requery": r.get("requery"),
+                                    "judge_final": {"score": r["judge"]["score"], "reason": r["judge"]["reason"]} if r["judge"] else None,
+                                    "evidence_ids": [e["id"] for e in r["evidence"]],
+                                    "citations": [{"id": c["id"], "page": c["page"], "verified": c["verified"]} for c in r["citations"]],
+                                    "rider_before": r["state_before"].get("rider", ""), "rider_update": (r.get("state_update") or {}).get("rider"),
+                                    "rider_after": r["state"].get("rider", ""),
+                                    "status": r["status"]}, ensure_ascii=False) + "\n")
             flag = "OK " if status_ok and page_ok and fact_ok and rewrite_ok else "BAD"
             print(f"[{flag}] {sc['id']}-{n} {r['status']:9s} p={cited_pages} rw={int(rewrite_ok)} fact={int(fact_ok)} "
                   f"faith={row['faithfulness']} comp={row['completeness']} {r['latency']}s | {t['q']}", flush=True)
@@ -110,6 +132,7 @@ def main():
     def rate(k):
         return round(sum(x[k] for x in rows) / len(rows), 3)
 
+    uc = [x["rider_unheld_cite"] for x in rows if x["rider_unheld_cite"] != ""]
     allok = [int(x["status_ok"] and x["page_ok"] and x["fact_ok"] and x["rewrite_ok"]) for x in rows]
     fa = [x["faithfulness"] for x in rows if x["faithfulness"] != ""]
     co = [x["completeness"] for x in rows if x["completeness"] != ""]
@@ -117,9 +140,9 @@ def main():
     lat = sorted(x["latency_s"] for x in rows)
     ft = [x["first_token_s"] for x in rows if x["first_token_s"] != ""]
     total_cost = sum(x["cost_usd"] for x in rows)
-    summary = {"run_id": run_id, "model": llm.MODEL, "prompt_ver": a.prompt_ver, "set": ("holdout" if "holdout" in a.file else "dev") + ("+stream" if a.stream else ""), "note": a.note, "turns": len(rows), "all_pass": round(sum(allok) / len(rows), 3),
+    summary = {"run_id": run_id, "model": llm.MODEL, "prompt_ver": a.prompt_ver, "set": ("holdout2" if "holdout2" in a.file else "holdout" if "holdout" in a.file else "dev") + ("+stream" if a.stream else ""), "note": a.note, "turns": len(rows), "all_pass": round(sum(allok) / len(rows), 3),
                "status_ok": rate("status_ok"), "page_ok": rate("page_ok"), "fact_ok": rate("fact_ok"),
-               "rewrite_ok": rate("rewrite_ok"), "faithfulness_avg": round(sum(fa) / len(fa), 2) if fa else "",
+               "rewrite_ok": rate("rewrite_ok"), "rider_unheld_cite": round(sum(uc) / len(uc), 3) if uc else "", "faithfulness_avg": round(sum(fa) / len(fa), 2) if fa else "",
                "completeness_avg": round(sum(co) / len(co), 2) if co else "", "quote_verified_avg": round(sum(qv) / len(qv), 3) if qv else "",
                "first_token_avg_s": round(sum(ft) / len(ft), 1) if ft else "", "latency_avg_s": round(sum(lat) / len(lat), 1), "latency_p95_s": lat[min(len(lat) - 1, int(len(lat) * 0.95))],
                "total_cost_usd": round(total_cost, 4), "cost_per_turn_usd": round(total_cost / len(rows), 5),
