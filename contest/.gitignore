@@ -93,3 +93,10 @@ grader/server.err
 
 runs/chain*.sh
 runs/*/bge_scores.json
+
+# 약관 원문 발췌(gold_text)가 들어 있는 자체 평가셋과 생성 스크립트는 올리지 않는다
+eval/eval_set*.json
+eval/make_eval_bottomup.py
+eval/make_eval_holdout.py
+eval/make_eval_topdown.py
+eval/make_eval_topdown2.py
