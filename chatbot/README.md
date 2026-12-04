@@ -280,7 +280,7 @@ H6 회차별 page_ok (H6-2는 기준 제외, 참고): H6-2 2/3→3/3, H6-4 1/3�
   4. 검색 누락 대책(k 조정, 재작성에서 앞 턴 맥락 제한)은 B(지연) 과제에서 함께 검토한다. 지금은 고치지 않는다.
 - CX2b는 홀드아웃2의 H6 실패를 보고 설계했다. 그 평가셋은 CX2b에 대해 더 이상 처음 보는 평가셋이 아니며, CX2b 일반화 판단은 홀드아웃(12턴) 기준으로 한다.
 - 약관 유래 데이터(`detail.csv`·`history.xlsx` 등 약관 20자 이상 구절이 든 파일과 폴더)는 2026-12-04 이력 재작성으로 제거했다(재작성 전 `1d557fc`~`1c2ab8b`는 `6e58164`~`7cf7c3a`로 바뀌었다).
-- 약관 데이터는 로컬에만 있다. 재생성 방법: 대회 원본 `rag/contest/policy.pdf`(로컬 전용)에서 `venv\Scripts\python.exe contestaseline.py`(rag 폴더에서, pymupdf4llm 파싱 + 500자 Recursive 청킹)로 청크를 만들면 이 챗봇의 `data/chunks.json`과 같다(청크 파일은 `rag/contest/eval/chunks_baseline.json`과 동일). `rag/lecture`의 `output/`·`evalgen/` 등은 `full_parse.py`(파싱)와 `chunker.py` 등 같은 폴더의 스크립트로 다시 만든다. `eval/results/detail.csv`·`history.xlsx`는 `eval/run_eval.py` 실행으로 다시 생긴다.
+- 약관 데이터는 로컬에만 있다. 재생성 방법: 대회 원본 `policy.pdf`(로컬 전용, 이 저장소에 없음)를 `contest/` 폴더에 두고, 이 저장소 루트에서 `venv\Scripts\python.exe contest\baseline.py`(pymupdf4llm 파싱 + 500자 Recursive 청킹)로 청크를 만들면 이 챗봇의 `data/chunks.json`과 같다. 이 저장소에는 `contest/eval/chunks_baseline.json` 같은 청크 파일이 없고 위 스크립트로만 만든다. `eval/results/detail.csv`·`history.xlsx`는 `eval/run_eval.py` 실행으로 다시 생긴다. 로컬 실험용 `lecture/` 폴더의 산출물은 이 저장소에 없다.
 - README·`rag/contest/runs.md`·`DESIGN_BRIEF.md`·`HANDOFF.md`·`PRESENTATION_SUMMARY.md`·`page_audit_summary.md` 6개 문서에는 조항명 수준의 짧은 구절(최대 39자)이 남아 있다.
 - `state.rider`는 '특약명을 직접 말했을 때만' 규칙(`prompts.py:148`)과 달리 치료 종류로 추정해 채워짐(v9-rider 31/31). 인용 오류의 원인은 아닌 것으로 보여 보류. 개선 방향: 추정 허용 + 가입 특약인지 코드 검증.
 - CX1 켜짐 상태에서 LLM이 section에 미가입 특약명을 지정하면 결과가 빈다. 개선 방향: 빈 결과 대신 '고객 미가입 특약'을 도구 결과로 반환.
